@@ -27,6 +27,12 @@ final class ManualPaymentService
             throw new DomainException('A valid account and positive payment amount are required.');
         }
 
+        $account = $this->pdo->prepare("SELECT id FROM tomfmc_accounts WHERE id = :id AND account_type = 'payg' AND status = 'active'");
+        $account->execute([':id' => $accountId]);
+        if (!$account->fetch(PDO::FETCH_ASSOC)) {
+            throw new DomainException('Manual PAYG top-ups require an active PAYG account.');
+        }
+
         $statement = $this->pdo->prepare(
             "INSERT INTO tomfmc_payments
                 (account_id, amount_pence, payment_method, status, external_reference, notes, created_at)
@@ -65,16 +71,16 @@ final class ManualPaymentService
             }
 
             $accountQuery = $this->pdo->prepare(
-                'SELECT id, balance_pence, status
+                "SELECT id, balance_pence, status, account_type
                    FROM tomfmc_accounts
                   WHERE id = :id
-                  FOR UPDATE'
+                  FOR UPDATE"
             );
             $accountQuery->execute([':id' => (int) $payment['account_id']]);
             $account = $accountQuery->fetch(PDO::FETCH_ASSOC);
 
-            if (!$account || $account['status'] !== 'active') {
-                throw new DomainException('The customer account is unavailable or suspended.');
+            if (!$account || $account['status'] !== 'active' || $account['account_type'] !== 'payg') {
+                throw new DomainException('Manual top-ups can only be approved for active PAYG accounts.');
             }
 
             $amount = (int) $payment['amount_pence'];
