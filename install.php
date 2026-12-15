@@ -146,6 +146,7 @@ $statements = [
         invoice_number VARCHAR(40) NOT NULL,
         account_id BIGINT UNSIGNED NOT NULL,
         subscription_id BIGINT UNSIGNED NULL,
+        invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription',
         period_start DATE NULL,
         period_end DATE NULL,
         subtotal_pence BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -303,7 +304,11 @@ $reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->
 if (!in_array('overage_reserved_pence', $reservationColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_call_reservations ADD COLUMN overage_reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence");
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (5, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+if (!in_array('invoice_type', $invoiceColumns, true)) {
+    $db->exec("ALTER TABLE tomfmc_invoices ADD COLUMN invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription' AFTER subscription_id");
+}
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (6, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
