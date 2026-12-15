@@ -117,6 +117,7 @@ final class SumUpCheckoutService
                 'currency' => 'GBP',
                 'merchant_code' => $merchant,
                 'description' => 'Tom FreePBX telephone credit',
+                'return_url' => rtrim($portalBaseUrl, '/') . '/sumup-webhook.php',
                 'redirect_url' => rtrim($portalBaseUrl, '/') . '/portal.php?sumup_wallet_return=1',
                 'valid_until' => gmdate('Y-m-d\\TH:i:s\\Z', time() + 1800),
             ];
