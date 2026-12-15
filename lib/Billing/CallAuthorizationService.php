@@ -58,8 +58,8 @@ final class CallAuthorizationService
 
             $subscriptionId=null; $reservedPence=0; $reservedSeconds=0; $periodStart=null; $periodEnd=null;
             if ($account['account_type']==='payg') {
-                $rounded=(int)(ceil($maxDurationSeconds/(int)$rate['billing_increment_seconds'])*(int)$rate['billing_increment_seconds']);
-                $reservedPence=(int)$rate['connection_fee_pence']+(int)ceil($rounded*(int)$rate['rate_pence_per_minute']/60);
+                $reservedPence=CallRating::chargePence($maxDurationSeconds,(int)$rate['rate_pence_per_minute'],
+                    (int)$rate['connection_fee_pence'],(int)$rate['billing_increment_seconds']);
                 if ((int)$account['balance_pence']<$reservedPence) throw new DomainException('Insufficient PAYG credit for the configured maximum call duration.');
                 $balance=(int)$account['balance_pence']-$reservedPence;
                 $u=$this->pdo->prepare('UPDATE tomfmc_accounts SET balance_pence=:balance,updated_at=UTC_TIMESTAMP() WHERE id=:id');
@@ -135,8 +135,8 @@ final class CallAuthorizationService
             $actual=0;
             if ($r['billing_type']==='payg') {
                 if ($seconds>0) {
-                    $rounded=(int)(ceil($seconds/(int)$r['billing_increment_seconds'])*(int)$r['billing_increment_seconds']);
-                    $actual=(int)$r['connection_fee_pence']+(int)ceil($rounded*(int)$r['rate_pence_per_minute']/60);
+                    $actual=CallRating::chargePence($seconds,(int)$r['rate_pence_per_minute'],
+                        (int)$r['connection_fee_pence'],(int)$r['billing_increment_seconds']);
                 }
                 $actual=min($actual,(int)$r['reserved_pence']);
                 $refund=(int)$r['reserved_pence']-$actual;

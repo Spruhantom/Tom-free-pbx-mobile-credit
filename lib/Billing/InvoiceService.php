@@ -173,7 +173,7 @@ final class InvoiceService
                        CONCAT('Invoice ', invoice_number) AS description,
                        -total_pence AS amount_pence, NULL AS balance_after_pence
                   FROM tomfmc_invoices
-                 WHERE account_id = :charge_account AND status IN ('issued','paid')
+                 WHERE account_id = :charge_account AND status IN ('issued','paid','overdue')
                    AND issued_at >= :charge_start AND issued_at < DATE_ADD(:charge_end, INTERVAL 1 DAY)
                 UNION ALL
                 SELECT paid_at AS entry_date, 'invoice_payment' AS entry_type,

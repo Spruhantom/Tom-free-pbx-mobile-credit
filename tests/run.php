@@ -5,11 +5,13 @@ require_once __DIR__ . '/../lib/Billing/Money.php';
 require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
 require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
 require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
+require_once __DIR__ . '/../lib/Billing/CallRating.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
 use TomFMC\Billing\ManualPaymentPolicy;
 use TomFMC\Billing\SimplePdf;
+use TomFMC\Billing\CallRating;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
@@ -61,6 +63,10 @@ try {
     $transitionRejected = true;
 }
 $assert($transitionRejected, 'Approved payment must be immutable');
+
+$assert(CallRating::roundedSeconds(61, 60) === 120, 'Call billing increment rounding failed');
+$assert(CallRating::chargePence(61, 8, 2, 60) === 18, 'Call tariff calculation failed');
+$assert(CallRating::chargePence(0, 8, 2, 60) === 0, 'Unanswered call must not incur a connection fee');
 
 $pdf = SimplePdf::render('Test invoice', ['Invoice #1', 'Total: GBP 12.34']);
 $assert(str_starts_with($pdf, '%PDF-1.4'), 'PDF header missing');
