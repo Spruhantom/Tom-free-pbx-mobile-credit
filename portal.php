@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Standalone customer portal entry point.
+ * Publish only behind HTTPS; session cookies are Secure/HttpOnly/SameSite=Strict.
+ */
+if (PHP_SAPI === 'cli') { http_response_code(404); exit; }
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    ini_set('session.use_strict_mode','1');
+    ini_set('session.cookie_httponly','1');
+    ini_set('session.cookie_secure','1');
+    ini_set('session.cookie_samesite','Strict');
+    session_name('tomfmc_customer');
+    session_start();
+}
+require_once __DIR__ . '/lib/bootstrap.php';
+$freepbx = \FreePBX::create();
+$db = $freepbx->Database;
+$portal = new \TomFMC\Billing\CustomerPortalService($db);
+$documents = new \TomFMC\Billing\CustomerDocumentService($db);
+$escape = static fn($v) => htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
+$csrf = $_SESSION['_csrf'] ??= bin2hex(random_bytes(32));
+$token = (string)($_SESSION['_portal_token'] ?? '');
+$user = $token !== '' ? $portal->sessionUser($token) : null;
+$error = '';
+$success = '';
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (!hash_equals((string)$csrf,(string)($_POST['_csrf'] ?? ''))) {
+        http_response_code(403); exit('Security token expired. Refresh and try again.');
+    }
+    $action=(string)($_POST['action'] ?? '');
+    try {
+        if ($action === 'login') {
+            $identity=$portal->authenticate((string)($_POST['email'] ?? ''),(string)($_POST['password'] ?? ''),(string)($_SERVER['REMOTE_ADDR'] ?? ''));
+            if (!$identity) throw new \DomainException('Login failed. Check your details or try again later.');
+            session_regenerate_id(true);
+            $token=$portal->createSession((int)$identity['id'],(string)($_SERVER['REMOTE_ADDR'] ?? ''),(string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+            $_SESSION['_portal_token']=$token;
+            header('Location: portal.php'); exit;
+        }
+        if ($action === 'logout') {
+            if ($token !== '') $portal->revokeSession($token);
+            unset($_SESSION['_portal_token']);
+            session_regenerate_id(true);
+            header('Location: portal.php'); exit;
+        }
+        if (!$user) throw new \DomainException('Please sign in again.');
+        if ($action === 'topup') {
+            $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['amount'] ?? '0'));
+            $portal->submitTopupRequest((int)$user['id'],$amount,(string)($_POST['reference'] ?? ''),(string)($_POST['notes'] ?? ''));
+            $success='Your top-up request has been submitted for administrator approval. Your balance has not yet changed.';
+        }
+    } catch (\Throwable $ex) { $error=$ex->getMessage(); }
+}
+if (!$user && $token !== '') { $portal->revokeSession($token); unset($_SESSION['_portal_token']); }
+
+if ($user && isset($_GET['invoice_pdf'])) {
+    try {
+        $pdf=$documents->invoicePdf((int)$user['id'],(int)$_GET['invoice_pdf']);
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="invoice-'.(int)$_GET['invoice_pdf'].'.pdf"');
+        header('Content-Length: '.strlen($pdf));
+        echo $pdf; exit;
+    } catch (\Throwable $ex) { http_response_code(404); exit('Invoice unavailable.'); }
+}
+if ($user && isset($_GET['statement_pdf'])) {
+    $from=(string)($_GET['from'] ?? gmdate('Y-m-01'));
+    $to=(string)($_GET['to'] ?? gmdate('Y-m-d'));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$from) || !preg_match('/^\d{4}-\d{2}-\d{2}$/',$to) || $from>$to) {
+        http_response_code(400); exit('Invalid statement period.');
+    }
+    try {
+        $pdf=$documents->statementPdf((int)$user['id'],$from,$to);
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="statement-'.$from.'-'.$to.'.pdf"');
+        header('Content-Length: '.strlen($pdf));
+        echo $pdf; exit;
+    } catch (\Throwable $ex) { http_response_code(400); exit('Statement unavailable.'); }
+}
+$data=$user ? $portal->dashboard((int)$user['id']) : null;
+?><!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer account · Tom FreePBX Mobile Credit</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.wrap{max-width:1050px;margin:35px auto;padding:0 18px}.panel{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:22px;margin:16px 0;box-shadow:0 2px 10px #16233a0a}input,button{font:inherit;padding:10px;border:1px solid #bac4d2;border-radius:6px;margin:5px 0}button{background:#174ea6;color:white;cursor:pointer;border:0}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e5e9ef}small,.muted{color:#5e6878}.error{color:#9b1c1c}.success{color:#12643a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.balance{font-size:30px;font-weight:700}a{color:#174ea6}
+</style></head><body><main class="wrap">
+<h1>Tom FreePBX Mobile Credit</h1>
+<?php if($error): ?><p class="error"><?php echo $escape($error); ?></p><?php endif; ?>
+<?php if($success): ?><p class="success"><?php echo $escape($success); ?></p><?php endif; ?>
+<?php if(!$user): ?>
+<section class="panel" style="max-width:420px;margin:60px auto"><h2>Customer sign in</h2>
+<form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
+<p><label>Email<br><input type="email" name="email" autocomplete="username" required style="width:95%"></label></p>
+<p><label>Password<br><input type="password" name="password" autocomplete="current-password" required style="width:95%"></label></p>
+<button name="action" value="login">Sign in</button></form>
+<p class="muted">Contact your service provider if you need portal access.</p></section>
+<?php else: ?>
+<section class="panel"><form method="post" style="float:right"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><button name="action" value="logout">Sign out</button></form>
+<h2>Hello, <?php echo $escape($data['account']['display_name']); ?></h2><p class="muted">Account #<?php echo (int)$data['account']['id']; ?> · <?php echo $escape(strtoupper($data['account']['account_type'])); ?></p>
+<div class="grid"><div><small>Current balance</small><div class="balance"><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$data['account']['balance_pence'])); ?></div></div><div><small>Account status</small><div class="balance" style="font-size:22px"><?php echo $escape($data['account']['status']); ?></div></div></div></section>
+<?php if($data['account']['account_type']==='payg'): ?><section class="panel"><h2>Request a manual top-up</h2><p class="muted">Requests are checked by the billing team. Credit is added only after approval and confirmation of payment.</p>
+<form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
+<label>Amount (£)<br><input name="amount" inputmode="decimal" placeholder="10.00" required></label><br>
+<label>Payment reference (optional)<br><input name="reference" maxlength="190"></label><br>
+<label>Notes (optional)<br><input name="notes" maxlength="1000" style="width:95%"></label><br>
+<button name="action" value="topup">Submit top-up request</button></form></section><?php endif; ?>
+<section class="panel"><h2>Call history</h2><div style="overflow:auto"><table><thead><tr><th>Date</th><th>From</th><th>Destination</th><th>Duration</th><th>Charge</th></tr></thead><tbody>
+<?php foreach($data['calls'] as $call): ?><tr><td><?php echo $escape($call['started_at']); ?></td><td><?php echo $escape($call['source_extension']); ?></td><td><?php echo $escape($call['destination']); ?></td><td><?php echo (int)$call['answered_seconds']; ?> sec</td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$call['charge_pence'])); ?></td></tr><?php endforeach; ?>
+<?php if(!$data['calls']): ?><tr><td colspan="5">No rated calls are available yet.</td></tr><?php endif; ?></tbody></table></div></section>
+<section class="panel"><h2>Invoices</h2><table><thead><tr><th>Invoice</th><th>Period</th><th>Total</th><th>Status</th><th>Document</th></tr></thead><tbody>
+<?php foreach($data['invoices'] as $invoice): ?><tr><td><?php echo $escape($invoice['invoice_number']); ?></td><td><?php echo $escape($invoice['period_start']); ?> – <?php echo $escape($invoice['period_end']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$invoice['total_pence'])); ?></td><td><?php echo $escape($invoice['status']); ?></td><td><?php if(in_array($invoice['status'],['issued','paid','overdue'],true)): ?><a href="?invoice_pdf=<?php echo (int)$invoice['id']; ?>">Download PDF</a><?php endif; ?></td></tr><?php endforeach; ?>
+<?php if(!$data['invoices']): ?><tr><td colspan="5">No invoices available.</td></tr><?php endif; ?></tbody></table></section>
+<section class="panel"><h2>Account statement</h2><form method="get"><label>From <input type="date" name="from" value="<?php echo gmdate('Y-m-01'); ?>" required></label> <label>To <input type="date" name="to" value="<?php echo gmdate('Y-m-d'); ?>" required></label> <button name="statement_pdf" value="1">Download statement PDF</button></form></section>
+<section class="panel"><h2>Subscriptions</h2><table><thead><tr><th>Package</th><th>Status</th><th>Period</th><th>Next renewal</th></tr></thead><tbody>
+<?php foreach($data['subscriptions'] as $sub): ?><tr><td><?php echo $escape($sub['plan_name']); ?></td><td><?php echo $escape($sub['status']); ?></td><td><?php echo $escape($sub['period_start']); ?> – <?php echo $escape($sub['period_end']); ?></td><td><?php echo $escape($sub['next_billing_date']); ?></td></tr><?php endforeach; ?>
+<?php if(!$data['subscriptions']): ?><tr><td colspan="4">No active subscription.</td></tr><?php endif; ?></tbody></table></section>
+<?php endif; ?></main></body></html>
