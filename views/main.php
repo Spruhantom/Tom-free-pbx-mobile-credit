@@ -53,17 +53,18 @@ foreach ($data['customers'] as $customer) {
                 <div class="col-md-7">
                     <h3>Customer accounts</h3>
                     <div class="table-responsive"><table class="table table-striped">
-                        <thead><tr><th>Customer</th><th>Account</th><th>Extensions</th><th>Balance</th><th>Status</th></tr></thead><tbody>
+                        <thead><tr><th>Customer</th><th>Account</th><th>Extensions</th><th>Balance</th><th>Monthly overage cap</th><th>Status</th></tr></thead><tbody>
                         <?php foreach ($data['customers'] as $customer): ?>
                             <tr>
                                 <td><strong><?php echo $e($customer['display_name']); ?></strong><br><small><?php echo $e($customer['email']); ?></small></td>
                                 <td>#<?php echo (int)$customer['account_id']; ?> · <?php echo $e(strtoupper($customer['account_type'])); ?></td>
                                 <td><?php echo $e($customer['extensions'] ?: '—'); ?></td>
                                 <td><?php echo $money($customer['balance_pence']); ?></td>
+                                <td><?php echo $customer['account_type'] === 'contract' ? $money($customer['overage_limit_pence']) : '—'; ?></td>
                                 <td><?php echo $e($customer['status']); ?></td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (!$data['customers']): ?><tr><td colspan="5">No customers yet.</td></tr><?php endif; ?>
+                        <?php if (!$data['customers']): ?><tr><td colspan="6">No customers yet.</td></tr><?php endif; ?>
                         </tbody>
                     </table></div>
                 </div>
@@ -104,6 +105,16 @@ foreach ($data['customers'] as $customer) {
                     </form>
                 </div>
                 <div class="col-md-6">
+                    <h3>Contract overage spending cap</h3>
+                    <p class="help-block">Set a hard monthly maximum for out-of-bundle call charges. £0.00 disables overage. The plan must also have an overage rate configured.</p>
+                    <form method="post">
+                        <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="set_overage_limit">
+                        <div class="form-group"><label>Contract account</label><select class="form-control" name="account_id" required><?php foreach ($data['customers'] as $customer): if ($customer['account_type'] !== 'contract') continue; ?><option value="<?php echo (int)$customer['account_id']; ?>"><?php echo $e($customer['display_name'].' — #'.$customer['account_id']); ?></option><?php endforeach; ?></select></div>
+                        <div class="form-group"><label>Monthly overage cap (£)</label><input class="form-control" name="overage_limit" placeholder="10.00" required></div>
+                        <button class="btn btn-warning" type="submit">Save spending cap</button>
+                    </form>
+                </div>
+                <div class="col-md-6">
                     <h3>Adjust PAYG balance</h3>
                     <form method="post">
                         <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="adjust_balance">
@@ -129,6 +140,16 @@ foreach ($data['customers'] as $customer) {
                         <button class="btn btn-primary" type="submit">Submit for approval</button>
                     </form>
                     <p class="help-block">Pending payments do not increase the balance until an administrator approves them.</p>
+                    <hr>
+                    <h3>Issue telephone top-up PIN</h3>
+                    <p class="help-block">Only issue after payment is confirmed. The 12-digit PIN is shown once; give it to the customer securely.</p>
+                    <form method="post">
+                        <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="issue_topup_voucher">
+                        <div class="form-group"><label>PAYG account</label><select class="form-control" name="account_id" required><?php foreach ($data['customers'] as $customer): if ($customer['account_type'] !== 'payg') continue; ?><option value="<?php echo (int)$customer['account_id']; ?>"><?php echo $e($customer['display_name'].' — #'.$customer['account_id']); ?></option><?php endforeach; ?></select></div>
+                        <div class="form-group"><label>Voucher value (£1.00–£500.00)</label><input class="form-control" name="voucher_amount" placeholder="10.00" required></div>
+                        <button class="btn btn-primary" type="submit">Generate one-time PIN</button>
+                    </form>
+
                 </div>
                 <div class="col-md-7">
                     <h3>Awaiting approval</h3>
