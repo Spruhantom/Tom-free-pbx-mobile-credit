@@ -221,6 +221,42 @@ $statements = [
         reminder_type VARCHAR(40) NOT NULL, sent_at DATETIME NOT NULL,
         PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_reminder_event (event_key), KEY idx_tomfmc_reminder_account (account_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS tomfmc_topup_vouchers (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        account_id BIGINT UNSIGNED NOT NULL,
+        amount_pence BIGINT UNSIGNED NOT NULL,
+        pin_hash VARCHAR(255) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'issued',
+        created_by VARCHAR(190) NOT NULL,
+        expires_at DATETIME NULL,
+        redeemed_at DATETIME NULL,
+        redeemed_caller_hash CHAR(64) NULL,
+        created_at DATETIME NOT NULL,
+        PRIMARY KEY (id),
+        KEY idx_tomfmc_voucher_account_status (account_id,status),
+        KEY idx_tomfmc_voucher_expiry (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_topup_attempts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        account_id BIGINT UNSIGNED NOT NULL,
+        caller_hash CHAR(64) NOT NULL,
+        successful TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL,
+        PRIMARY KEY (id),
+        KEY idx_tomfmc_topup_attempt_account_time (account_id,created_at),
+        KEY idx_tomfmc_topup_attempt_caller_time (caller_hash,created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_overage_usage (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        subscription_id BIGINT UNSIGNED NOT NULL,
+        period_start DATE NOT NULL,
+        period_end DATE NOT NULL,
+        reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        charged_pence BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_tomfmc_overage_period (subscription_id,period_start,period_end)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS tomfmc_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         administrator_id VARCHAR(190) NOT NULL,
@@ -239,7 +275,7 @@ foreach ($statements as $statement) {
     $db->exec($statement);
 }
 
-// Upgrade older v0.1 installations without dropping customer billing data.
+// Upgrade older installations without dropping customer billing data.
 $customerColumns = $db->query("SHOW COLUMNS FROM tomfmc_customers")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('company_name', $customerColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN company_name VARCHAR(190) NULL AFTER email");
@@ -259,7 +295,15 @@ $reservationMigrations = [
 foreach ($reservationMigrations as $column => $sql) {
     if (!in_array($column, $reservationColumns, true)) $db->exec($sql);
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (4, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$accountColumns = $db->query("SHOW COLUMNS FROM tomfmc_accounts")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+if (!in_array('overage_limit_pence', $accountColumns, true)) {
+    $db->exec("ALTER TABLE tomfmc_accounts ADD COLUMN overage_limit_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER credit_limit_pence");
+}
+$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+if (!in_array('overage_reserved_pence', $reservationColumns, true)) {
+    $db->exec("ALTER TABLE tomfmc_call_reservations ADD COLUMN overage_reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence");
+}
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (5, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
