@@ -94,9 +94,10 @@ final class InvoiceService
             $subQuery->execute([':id' => $subscriptionId]);
             $subscription = $subQuery->fetch(PDO::FETCH_ASSOC);
             if (!$subscription) throw new DomainException('Subscription not found.');
-            if ($subscription['period_start'] !== $periodStart || $subscription['period_end'] !== $periodEnd) {
-                throw new DomainException('The requested dates must match the subscription billing period.');
-            }
+            $periodCheck = $this->pdo->prepare("SELECT id FROM tomfmc_overage_usage
+                WHERE subscription_id=:id AND period_start=:start AND period_end=:end");
+            $periodCheck->execute([':id'=>$subscriptionId, ':start'=>$periodStart, ':end'=>$periodEnd]);
+            if (!$periodCheck->fetchColumn()) throw new DomainException('No overage activity exists for that subscription period.');
 
             $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices
                 WHERE subscription_id=:id AND invoice_type='overage' AND period_start=:start AND period_end=:end");
