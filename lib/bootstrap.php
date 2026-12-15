@@ -10,3 +10,9 @@ require_once __DIR__ . '/Billing/AccountService.php';
 require_once __DIR__ . '/Billing/PlanService.php';
 require_once __DIR__ . '/Billing/SubscriptionService.php';
 require_once __DIR__ . '/Billing/InvoiceService.php';
+
+require_once __DIR__ . '/Billing/CustomerPortalService.php';
+require_once __DIR__ . '/Billing/SimplePdf.php';
+require_once __DIR__ . '/Billing/CustomerDocumentService.php';
+require_once __DIR__ . '/Billing/CallAuthorizationService.php';
+require_once __DIR__ . '/Billing/BillingOperationsService.php';
