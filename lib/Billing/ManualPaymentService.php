@@ -21,19 +21,21 @@ final class ManualPaymentService
     {
     }
 
-    public function recordPending(int $accountId, int $amountPence, ?string $reference, ?string $notes): int
+    public function recordPending(int $accountId, int $amountPence, ?string $reference, ?string $notes, string $administratorId): int
     {
-        if ($accountId < 1 || $amountPence < 1) {
+        if ($accountId < 1 || $amountPence < 1 || trim($administratorId) === '') {
             throw new DomainException('A valid account and positive payment amount are required.');
         }
 
-        $account = $this->pdo->prepare("SELECT id FROM tomfmc_accounts WHERE id = :id AND account_type = 'payg' AND status = 'active'");
-        $account->execute([':id' => $accountId]);
-        if (!$account->fetch(PDO::FETCH_ASSOC)) {
-            throw new DomainException('Manual PAYG top-ups require an active PAYG account.');
-        }
+        $this->pdo->beginTransaction();
+        try {
+            $account = $this->pdo->prepare("SELECT id FROM tomfmc_accounts WHERE id = :id AND account_type = 'payg' AND status = 'active' FOR UPDATE");
+            $account->execute([':id' => $accountId]);
+            if (!$account->fetch(PDO::FETCH_ASSOC)) {
+                throw new DomainException('Manual PAYG top-ups require an active PAYG account.');
+            }
 
-        $statement = $this->pdo->prepare(
+            $statement = $this->pdo->prepare(
             "INSERT INTO tomfmc_payments
                 (account_id, amount_pence, payment_method, status, external_reference, notes, created_at)
              VALUES
@@ -46,7 +48,18 @@ final class ManualPaymentService
             ':notes' => $notes,
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+            $paymentId = (int)$this->pdo->lastInsertId();
+            $audit = $this->pdo->prepare(
+                "INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
+                 VALUES (:actor, 'manual_payment_submitted', 'payment', :id, :details, UTC_TIMESTAMP())"
+            );
+            $audit->execute([':actor' => $administratorId, ':id' => (string)$paymentId, ':details' => 'Pending manual top-up for account ' . $accountId]);
+            $this->pdo->commit();
+            return $paymentId;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
     public function approve(int $paymentId, string $administratorId): void
