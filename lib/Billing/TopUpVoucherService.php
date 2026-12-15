@@ -96,6 +96,7 @@ final class TopUpVoucherService
             $attempt = $this->pdo->prepare("INSERT INTO tomfmc_topup_attempts (account_id, caller_hash, successful, created_at)
                 VALUES (:account, :caller, 0, UTC_TIMESTAMP())");
             $attempt->execute([':account' => $accountId, ':caller' => hash('sha256', $callerId)]);
+            $attemptId = (int)$this->pdo->lastInsertId();
 
             $voucherQ = $this->pdo->prepare("SELECT id,amount_pence,pin_hash FROM tomfmc_topup_vouchers
                 WHERE account_id=:account AND status='issued'
@@ -133,7 +134,7 @@ final class TopUpVoucherService
                 ':key' => 'topup_voucher:'.$matched['id'],
             ]);
             $mark = $this->pdo->prepare("UPDATE tomfmc_topup_attempts SET successful=1 WHERE id=:id");
-            $mark->execute([':id' => $this->pdo->lastInsertId()]);
+            $mark->execute([':id' => $attemptId]);
 
             $audit = $this->pdo->prepare("INSERT INTO tomfmc_audit
                 (administrator_id, action, entity_type, entity_id, details, created_at)
