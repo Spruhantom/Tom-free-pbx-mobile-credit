@@ -138,7 +138,7 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
 
                 case 'adjust_balance':
                     $raw = trim((string)($_POST['amount'] ?? ''));
-                    if (!preg_match('/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $raw)) throw new \\DomainException('Enter a valid GBP adjustment, optionally prefixed with a minus sign.');
+                    if (!preg_match('/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $raw)) throw new \DomainException('Enter a valid GBP adjustment, optionally prefixed with a minus sign.');
                     $negative = str_starts_with($raw, '-');
                     $amount = Money::poundsToPence(ltrim($raw, '-'));
                     $balance = (new AccountService($this->db))->adjustBalance(
