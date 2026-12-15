@@ -16,6 +16,7 @@ use TomFMC\Billing\ManualPaymentService;
 use TomFMC\Billing\InvoiceService;
 use TomFMC\Billing\CustomerPortalService;
 use TomFMC\Billing\CallAuthorizationService;
+use TomFMC\Billing\TopUpVoucherService;
 use Throwable;
 
 #[\AllowDynamicProperties]
