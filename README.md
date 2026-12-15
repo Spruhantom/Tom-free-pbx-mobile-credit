@@ -31,7 +31,7 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 
 - The admin page can issue a 12-digit, single-use voucher PIN for an active PAYG account after an administrator independently confirms the customer's payment.
 - The PIN is shown once, stored only as a password hash, and can be redeemed by calling the configured top-up feature code (example: *555), entering the account number and PIN with DTMF.
-- The IVR credits the account and posts an idempotent ledger entry in one transaction. A voucher cannot be redeemed twice and expired/revoked vouchers are not accepted.
+- The IVR credits the account and posts an idempotent ledger entry in one transaction. A voucher cannot be redeemed twice and vouchers expire after 90 days by default.
 - Attempts are limited to 5 per account per 15 minutes. Configure the optional environment secret TOMFMC_IVR_HASH_KEY (at least 32 characters) to enable privacy-preserving per-caller throttling as well.
 - Copy contrib/extensions_custom-tomfmc-topup-ivr.conf into a reviewed custom dialplan include, install the AGI adapter, record the two custom audio prompts, and route an internal feature code or a controlled inbound DID to the context. Never expose it to untrusted SIP peers.
 - The example obtains the PIN from AGI channel variables rather than AGI command arguments, to avoid placing it in command-line/dialplan application arguments. Review Asterisk logging before enabling the IVR.
