@@ -71,7 +71,7 @@ final class PayPalCheckoutService
                     break;
                 }
             }
-            if ($paypalOrderId === '' || !preg_match('~^https://www\.paypal\.com/checkoutnow\?~i', $approvalUrl)) {
+            if ($paypalOrderId === '' || !preg_match('~^https://www\.(?:sandbox\.)?paypal\.com/checkoutnow\?~i', $approvalUrl)) {
                 throw new RuntimeException('PayPal did not return a valid approval URL.');
             }
             $update = $this->pdo->prepare("UPDATE tomfmc_paypal_orders SET paypal_order_id=:paypal,status='pending'
