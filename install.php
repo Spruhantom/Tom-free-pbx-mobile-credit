@@ -7,7 +7,8 @@ if (!defined('FREEPBX_IS_AUTH')) {
     die('No direct script access allowed');
 }
 
-global $db;
+$freepbx = \\FreePBX::create();
+$db = $freepbx->Database;
 
 $statements = [
     "CREATE TABLE IF NOT EXISTS tomfmc_customers (
