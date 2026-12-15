@@ -104,7 +104,7 @@ final class PayPalCheckoutService
             return $this->verifyAndFulfilOrder($paypalOrderId);
         }
         if (($current['status'] ?? '') !== 'APPROVED') return false;
-        $this->apiRequest('POST', '/v2/checkout/orders/' . rawurlencode($paypalOrderId) . '/capture', new \\stdClass(), 'capture-' . $paypalOrderId);
+        $this->apiRequest('POST', '/v2/checkout/orders/' . rawurlencode($paypalOrderId) . '/capture', new \stdClass(), 'capture-' . $paypalOrderId);
         return $this->verifyAndFulfilOrder($paypalOrderId);
         return $this->verifyAndFulfilOrder($paypalOrderId);
     }
