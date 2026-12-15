@@ -44,6 +44,7 @@ foreach ($data['customers'] as $customer) {
         <li><a href="#subscriptions" data-toggle="tab">Subscriptions</a></li>
         <li><a href="#invoices" data-toggle="tab">Invoices</a></li>
         <li><a href="#statements" data-toggle="tab">Statements</a></li>
+        <li><a href="#call-tariffs" data-toggle="tab">Call tariffs</a></li>
     </ul>
 
     <div class="tab-content" style="padding-top:20px">
@@ -250,6 +251,31 @@ foreach ($data['customers'] as $customer) {
                 <?php endforeach; ?>
                 <?php if (!$statement): ?><tr><td colspan="5">Choose an account and date range to view its ledger statement.</td></tr><?php endif; ?>
                 </tbody></table></div>
+        </section>
+        <section class="tab-pane" id="call-tariffs">
+            <div class="row">
+                <div class="col-md-5">
+                    <h3>Destination tariff</h3>
+                    <p class="help-block">Rates use longest matching dial prefix. Changes affect new calls only; active reservations keep their saved rate.</p>
+                    <form method="post">
+                        <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="save_rate">
+                        <div class="form-group"><label>Dial prefix</label><input class="form-control" name="prefix" maxlength="16" placeholder="44" required></div>
+                        <div class="form-group"><label>Destination class</label><input class="form-control" name="destination_class" maxlength="40" placeholder="uk_mobile" required></div>
+                        <div class="form-group"><label>Rate (£ per minute)</label><input class="form-control" name="rate_per_minute" placeholder="0.08" required></div>
+                        <div class="form-group"><label>Connection fee (£)</label><input class="form-control" name="connection_fee" value="0.00" required></div>
+                        <div class="form-group"><label>Billing increment (seconds)</label><input class="form-control" type="number" min="1" max="3600" name="billing_increment_seconds" value="60" required></div>
+                        <button class="btn btn-primary" type="submit">Save tariff</button>
+                    </form>
+                </div>
+                <div class="col-md-7">
+                    <h3>Configured tariffs</h3>
+                    <table class="table table-striped"><thead><tr><th>Prefix</th><th>Class</th><th>Rate/min</th><th>Connection</th><th>Increment</th><th>Status</th></tr></thead><tbody>
+                    <?php foreach (($data['rates'] ?? []) as $rate): ?><tr><td><?php echo $e($rate['prefix']); ?></td><td><?php echo $e($rate['destination_class']); ?></td><td><?php echo $money($rate['rate_pence_per_minute']); ?></td><td><?php echo $money($rate['connection_fee_pence']); ?></td><td><?php echo (int)$rate['billing_increment_seconds']; ?> sec</td><td><?php echo $e($rate['status']); ?></td></tr><?php endforeach; ?>
+                    <?php if (empty($data['rates'])): ?><tr><td colspan="6">No tariffs configured.</td></tr><?php endif; ?>
+                    </tbody></table>
+                </div>
+            </div>
+            <div class="alert alert-warning">Live call authorisation is not automatically enabled. Test outbound routing, maximum call duration, settlement and emergency-call handling on a staging PBX first.</div>
         </section>
     </div>
 </div>
