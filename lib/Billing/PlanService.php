@@ -38,9 +38,9 @@ final class PlanService
                 ':price' => $validated['price_pence'], ':minutes' => $validated['included_minutes'],
                 ':destinations' => $destinations,
                 ':unlimited' => $validated['plan_type'] === 'unlimited' ? $destinations : null,
-                ':overage' => isset($input['overage_rate_pence_per_minute']) ? max(0, (int)$input['overage_rate_pence_per_minute']) : null,
+                ':overage' => $validated['overage_rate_pence_per_minute'],
                 ':increment' => $validated['billing_increment_seconds'],
-                ':connection_fee' => max(0, (int)($input['connection_fee_pence'] ?? 0)),
+                ':connection_fee' => $validated['connection_fee_pence'],
             ]);
             $id = (int)$this->pdo->lastInsertId();
             $this->audit($administratorId, 'plan_created', $id, $code . ' v1');
@@ -73,6 +73,8 @@ final class PlanService
                 'included_minutes' => $changes['included_minutes'] ?? $current['included_minutes'],
                 'included_destinations' => $changes['included_destinations'] ?? json_decode((string)$current['included_destinations'], true),
                 'billing_increment_seconds' => $changes['billing_increment_seconds'] ?? $current['billing_increment_seconds'],
+                'overage_rate_pence_per_minute' => $changes['overage_rate_pence_per_minute'] ?? $current['overage_rate_pence_per_minute'],
+                'connection_fee_pence' => $changes['connection_fee_pence'] ?? $current['connection_fee_pence'],
             ];
             $valid = PlanValidator::validate($payload);
             $version = (int)$current['version'] + 1;
@@ -92,9 +94,9 @@ final class PlanService
                 ':type' => $valid['plan_type'], ':version' => $version, ':price' => $valid['price_pence'],
                 ':minutes' => $valid['included_minutes'], ':destinations' => $destinations,
                 ':unlimited' => $valid['plan_type'] === 'unlimited' ? $destinations : null,
-                ':overage' => $changes['overage_rate_pence_per_minute'] ?? $current['overage_rate_pence_per_minute'],
+                ':overage' => $valid['overage_rate_pence_per_minute'],
                 ':increment' => $valid['billing_increment_seconds'],
-                ':connection_fee' => $changes['connection_fee_pence'] ?? $current['connection_fee_pence'],
+                ':connection_fee' => $valid['connection_fee_pence'],
             ]);
             $newId = (int)$this->pdo->lastInsertId();
             $this->audit($administratorId, 'plan_revision_created', $newId, $current['plan_code'] . ' v' . $version);

@@ -21,6 +21,15 @@ $set = static function (string $name, string $value): void {
     fgets(STDIN);
 };
 
+
+$get = static function (string $name): string {
+    echo 'GET VARIABLE ' . $name . "\\n";
+    fflush(STDOUT);
+    $response = fgets(STDIN);
+    if (!is_string($response) || !preg_match('/^200 result=1 \\((.*)\\)\\s*$/', trim($response), $match)) return '';
+    return $match[1];
+};
+
 // Emergency calls bypass the billing database entirely.
 if ($command === 'authorize' && in_array((string)($args[3] ?? ''), ['999','112'], true)) {
     $set('TOMFMC_AUTHORIZED', '1');
@@ -43,10 +52,21 @@ try {
         $destination = (string)($args[3] ?? '');
         $uniqueId = (string)($args[4] ?? ($env['agi_uniqueid'] ?? ''));
         $max = (int)($args[5] ?? 3600);
-                $result = $service->authorize($extension, $destination, $uniqueId, $max);
+        $result = $service->authorize($extension, $destination, $uniqueId, $max);
         $set('TOMFMC_AUTHORIZED', '1');
         $set('TOMFMC_EMERGENCY_BYPASS', '0');
         $set('TOMFMC_MAX_DURATION', (string)$result['max_duration_seconds']);
+        exit(0);
+    }
+
+
+    if ($command === 'redeem') {
+        $accountId = (int)$get('TOMFMC_ACCOUNT');
+        $pin = $get('TOMFMC_PIN');
+        $caller = $get('TOMFMC_CALLER');
+        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
+        $set('TOMFMC_TOPUP_OK', '1');
+        $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
         exit(0);
     }
 
@@ -65,6 +85,8 @@ try {
     if ($command === 'authorize') {
         $set('TOMFMC_AUTHORIZED', '0');
         $set('TOMFMC_DENIAL_REASON', 'Billing authorisation unavailable');
+    } elseif ($command === 'redeem') {
+        $set('TOMFMC_TOPUP_OK', '0');
     } else {
         $set('TOMFMC_SETTLED', '0');
     }

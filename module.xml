@@ -3,7 +3,7 @@
   <rawname>tomfreepbxmobilecredit</rawname>
   <repo>standard</repo>
   <name>Tom FreePBX Mobile Credit</name>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <publisher>TomOS / Toms Tech Support</publisher>
   <license>GPLv3+</license>
   <licenselink>https://www.gnu.org/licenses/gpl-3.0.txt</licenselink>
@@ -20,6 +20,7 @@
     <phpversion>8.2.0</phpversion>
   </depends>
   <changelog>
+    *0.4.0* Telephone top-up IVR with single-use PIN vouchers, contract overage rating with per-account monthly caps and completed-period overage draft invoices.
     *0.3.0* Customer portal, PDF invoices/statements, customer top-up requests, billing reminders and opt-in Asterisk call authorisation/settlement adapter.
     *0.2.0* Customer accounts, extension assignment, PAYG adjustments, manual payment approvals, versioned plans, subscription renewal dates, invoices and statements. Live call charging is not enabled.
     *0.1.0* Initial account, plan, manual payment and ledger foundation.

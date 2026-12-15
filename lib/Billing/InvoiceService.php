@@ -32,16 +32,16 @@ final class InvoiceService
                 throw new DomainException('Invoices can only be generated for a subscription awaiting payment.');
             }
 
-            $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices WHERE subscription_id = :id AND period_start = :start AND period_end = :end");
+            $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices WHERE subscription_id = :id AND invoice_type='subscription' AND period_start = :start AND period_end = :end");
             $existing->execute([':id' => $subscriptionId, ':start' => $row['period_start'], ':end' => $row['period_end']]);
             if ($existing->fetch(PDO::FETCH_ASSOC)) throw new DomainException('An invoice already exists for this subscription period.');
 
             $number = 'TMC-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(4)));
             $insert = $this->pdo->prepare(
                 "INSERT INTO tomfmc_invoices
-                    (invoice_number, account_id, subscription_id, period_start, period_end,
+                    (invoice_number, account_id, subscription_id, invoice_type, period_start, period_end,
                      subtotal_pence, tax_pence, total_pence, status, issued_at, due_at, created_at)
-                 VALUES (:number, :account, :subscription, :start, :end, :subtotal, 0, :total,
+                 VALUES (:number, :account, :subscription, 'subscription', :start, :end, :subtotal, 0, :total,
                          'draft', NULL, :due, UTC_TIMESTAMP())"
             );
             $insert->execute([
@@ -66,6 +66,77 @@ final class InvoiceService
                  VALUES (:actor, 'invoice_draft_created', 'invoice', :id, :details, UTC_TIMESTAMP())"
             );
             $audit->execute([':actor' => $administratorId, ':id' => (string)$invoiceId, ':details' => $number]);
+            $this->pdo->commit();
+            return $invoiceId;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
+    }
+
+
+    /**
+     * Create a separate invoice for settled call overage after the subscription period ends.
+     * Unsettled reservations block invoicing so late CDR settlement cannot be silently omitted.
+     */
+    public function createOverageInvoiceForPeriod(int $subscriptionId, string $periodStart, string $periodEnd, string $administratorId): int
+    {
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $periodStart);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $periodEnd);
+        if (!$start || !$end || $start > $end || $end >= new \DateTimeImmutable('today', new \DateTimeZone('UTC'))) {
+            throw new DomainException('Overage invoices can only be created for a completed subscription period.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $subQuery = $this->pdo->prepare("SELECT s.account_id,s.period_start,s.period_end,p.plan_name
+                FROM tomfmc_subscriptions s JOIN tomfmc_plans p ON p.id=s.plan_id WHERE s.id=:id FOR UPDATE");
+            $subQuery->execute([':id' => $subscriptionId]);
+            $subscription = $subQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$subscription) throw new DomainException('Subscription not found.');
+            $periodCheck = $this->pdo->prepare("SELECT id FROM tomfmc_overage_usage
+                WHERE subscription_id=:id AND period_start=:start AND period_end=:end");
+            $periodCheck->execute([':id'=>$subscriptionId, ':start'=>$periodStart, ':end'=>$periodEnd]);
+            if (!$periodCheck->fetchColumn()) throw new DomainException('No overage activity exists for that subscription period.');
+
+            $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices
+                WHERE subscription_id=:id AND invoice_type='overage' AND period_start=:start AND period_end=:end");
+            $existing->execute([':id' => $subscriptionId, ':start' => $periodStart, ':end' => $periodEnd]);
+            if ($existing->fetchColumn()) throw new DomainException('An overage invoice already exists for this period.');
+
+            $pending = $this->pdo->prepare("SELECT COUNT(*) FROM tomfmc_call_reservations
+                WHERE subscription_id=:id AND billing_type='contract_overage' AND state='authorised'
+                  AND created_at >= :start AND created_at < DATE_ADD(:end, INTERVAL 1 DAY)");
+            $pending->execute([':id' => $subscriptionId, ':start' => $periodStart.' 00:00:00', ':end' => $periodEnd.' 00:00:00']);
+            if ((int)$pending->fetchColumn() > 0) throw new DomainException('Unsettled calls remain in this period. Wait for CDR settlement before invoicing.');
+
+            $usage = $this->pdo->prepare("SELECT COUNT(*) AS call_count, COALESCE(SUM(charge_pence),0) AS total_pence
+                FROM tomfmc_call_usage WHERE subscription_id=:id AND rating_status='rated'
+                  AND charge_pence>0 AND started_at >= :start AND started_at < DATE_ADD(:end, INTERVAL 1 DAY)");
+            $usage->execute([':id' => $subscriptionId, ':start' => $periodStart.' 00:00:00', ':end' => $periodEnd.' 00:00:00']);
+            $totals = $usage->fetch(PDO::FETCH_ASSOC);
+            $total = (int)$totals['total_pence'];
+            if ($total < 1) throw new DomainException('There are no settled contract overage charges for this period.');
+
+            $number = 'TMC-OVR-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(4)));
+            $insert = $this->pdo->prepare("INSERT INTO tomfmc_invoices
+                (invoice_number,account_id,subscription_id,invoice_type,period_start,period_end,
+                 subtotal_pence,tax_pence,total_pence,status,issued_at,due_at,created_at)
+                VALUES (:number,:account,:subscription,'overage',:start,:end,:subtotal,0,:total,'draft',NULL,:due,UTC_TIMESTAMP())");
+            $insert->execute([
+                ':number'=>$number, ':account'=>$subscription['account_id'], ':subscription'=>$subscriptionId,
+                ':start'=>$periodStart, ':end'=>$periodEnd, ':subtotal'=>$total, ':total'=>$total, ':due'=>gmdate('Y-m-d'),
+            ]);
+            $invoiceId=(int)$this->pdo->lastInsertId();
+            $line=$this->pdo->prepare("INSERT INTO tomfmc_invoice_lines
+                (invoice_id,description,quantity,unit_amount_pence,line_total_pence)
+                VALUES (:invoice,:description,1,:unit,:total)");
+            $line->execute([
+                ':invoice'=>$invoiceId,
+                ':description'=>'Contract call overage: '.$subscription['plan_name'].' ('.(int)$totals['call_count'].' rated calls)',
+                ':unit'=>$total, ':total'=>$total,
+            ]);
+            $this->audit($administratorId,'overage_invoice_draft_created',$invoiceId,$number.'; period '.$periodStart.' to '.$periodEnd);
             $this->pdo->commit();
             return $invoiceId;
         } catch (Throwable $exception) {

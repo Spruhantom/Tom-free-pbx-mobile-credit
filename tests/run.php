@@ -6,12 +6,14 @@ require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
 require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
 require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 require_once __DIR__ . '/../lib/Billing/CallRating.php';
+require_once __DIR__ . '/../lib/Billing/TopUpVoucherService.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
 use TomFMC\Billing\ManualPaymentPolicy;
 use TomFMC\Billing\SimplePdf;
 use TomFMC\Billing\CallRating;
+use TomFMC\Billing\TopUpVoucherService;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
@@ -32,6 +34,31 @@ $bundle = PlanValidator::validate([
     'included_destinations' => ['uk_landline', 'uk_mobile'],
 ]);
 $assert($bundle['included_minutes'] === 500, 'Minute allowance validation failed');
+
+$overagePlan = PlanValidator::validate([
+    'plan_type' => 'minute_bundle',
+    'price_pence' => 1999,
+    'included_minutes' => 500,
+    'included_destinations' => ['uk_landline'],
+    'overage_rate_pence_per_minute' => 12,
+    'connection_fee_pence' => 3,
+]);
+$assert($overagePlan['overage_rate_pence_per_minute'] === 12, 'Contract overage rate validation failed');
+$assert($overagePlan['connection_fee_pence'] === 3, 'Contract overage connection fee validation failed');
+
+$overageRejected = false;
+try {
+    PlanValidator::validate([
+        'plan_type' => 'minute_bundle',
+        'price_pence' => 1999,
+        'included_minutes' => 500,
+        'included_destinations' => ['uk_landline'],
+        'overage_rate_pence_per_minute' => 100001,
+    ]);
+} catch (InvalidArgumentException $exception) {
+    $overageRejected = true;
+}
+$assert($overageRejected, 'Unreasonably high contract overage rate must be rejected');
 
 $unlimited = PlanValidator::validate([
     'plan_type' => 'unlimited',
@@ -71,5 +98,42 @@ $assert(CallRating::chargePence(0, 8, 2, 60) === 0, 'Unanswered call must not in
 $pdf = SimplePdf::render('Test invoice', ['Invoice #1', 'Total: GBP 12.34']);
 $assert(str_starts_with($pdf, '%PDF-1.4'), 'PDF header missing');
 $assert(str_ends_with($pdf, '%%EOF'), 'PDF trailer missing');
+
+
+/** Run a CLI command without a shell so argument handling is tested literally. */
+$runCli = static function (array $arguments): array {
+    $command = array_merge([PHP_BINARY, __DIR__ . '/../bin/tomfmc-reconcile.php'], $arguments);
+    $pipes = [];
+    $process = proc_open($command, [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ], $pipes);
+    if (!is_resource($process)) {
+        throw new RuntimeException('Unable to start reconciliation CLI smoke test.');
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    return ['exit' => proc_close($process), 'stdout' => $stdout, 'stderr' => $stderr];
+};
+
+$help = $runCli(['--help']);
+$assert($help['exit'] === 0, 'Reconciliation CLI help should exit successfully');
+$assert(str_contains($help['stdout'], 'Usage: php bin/tomfmc-reconcile.php'), 'Reconciliation CLI help text missing');
+$assert(str_contains($help['stdout'], 'Read-only report'), 'Reconciliation CLI must advertise read-only behaviour');
+
+foreach (['--limit=0', '--limit=1001', '--limit=not-a-number'] as $invalidLimit) {
+    $invalid = $runCli([$invalidLimit]);
+    $assert($invalid['exit'] === 64, 'Invalid reconciliation CLI limit must exit with usage status');
+    $assert(str_contains($invalid['stderr'], 'between 1 and 1000'), 'Invalid limit must explain the accepted range');
+}
+
+
+$pin = TopUpVoucherService::generatePin();
+$assert((bool)preg_match('/^\\d{12}$/', $pin), 'Top-up PIN must contain exactly 12 digits');
+$assert(TopUpVoucherService::generatePin() !== TopUpVoucherService::generatePin(), 'Top-up PIN generator should produce independent values');
 
 echo "OK: {$assertions} assertions passed\n";
