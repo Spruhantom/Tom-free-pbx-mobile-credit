@@ -1,36 +1,47 @@
 # Tom FreePBX Mobile Credit
 
-A FreePBX 17 module foundation for prepaid PAYG credit and recurring monthly contracts.
+FreePBX 17 module for PAYG prepaid balances and manually collected monthly contracts.
 
-## Selected product decisions
+## Product decisions
 
-- Currency: GBP, stored as integer pence.
-- Payments in the first release: manual recording and administrator approval only.
-- Monthly packages: both fixed-minute bundles and destination-scoped unlimited packages.
-- Allowances: destination classes such as UK landline and UK mobile, with configurable minute bundles and overage rules.
-- Payment providers: intentionally deferred behind a future provider adapter.
+- GBP, stored as integer pence.
+- PAYG: prepaid credit and manually recorded top-ups, approved by an administrator.
+- Contracts: monthly fixed-minute bundles or unlimited packages restricted to explicitly listed destination classes.
+- Payments: manual collection only in this milestone. No card details or payment gateway credentials are stored.
+- Monthly invoices are drafted, issued with an administrator-selected tax rate, then marked paid against a manual reference.
+- Existing package terms are preserved by immutable plan versions; revisions create new drafts.
 
-## Current implementation
+## Implemented in v0.2 development branch
 
-- FreePBX module metadata (module.xml) and BMO entry point.
-- Initial InnoDB schema for customers, accounts, extension mappings, versioned plans, subscriptions, manual payments, ledger entries, allowance usage, call usage and audit events.
-- GBP pence conversion and formatting helpers.
-- Validation for monthly minute bundles and unlimited plans. Unlimited plans must explicitly list included destination classes; "unlimited" never means every destination by default.
-- Manual payment state policy: pending -> approved or rejected. Approved and rejected payments cannot be reopened through the policy.
-- Transactional manual payment service: approval locks the pending payment and account, credits the balance, writes a ledger entry and audit event in one transaction; rejection requires a reason and is audited. The service currently accepts PDO and still needs a verified FreePBX database adapter and permission-protected admin screens.
-- Standalone PHP tests for money conversion, plan validation and manual payment transitions.
-- Admin landing page clearly states that live call charging is not enabled.
+- FreePBX 17 BMO controller using the FreePBX PDO database connection.
+- Customer creation with contact/company/billing address and initial extension assignment.
+- Extension assignment to existing accounts.
+- PAYG balance adjustments with mandatory reason, transaction lock, ledger entry and audit record.
+- Manual payment submission, pending queue, approval/rejection, and atomic balance/ledger/audit posting.
+- Monthly package creation for fixed-minute bundles and destination-scoped unlimited plans.
+- Package revisions create new draft versions rather than editing published versions in place.
+- Contract subscriptions with start/end dates, calendar-month renewal dates, cancellation and manual renewal preparation.
+- Subscription invoices with draft -> issued -> paid states, administrator-selected tax rate, manual payment reference and printable invoice view.
+- Customer statements combine PAYG ledger activity with contract invoice charges and payments.
+- CSRF token checks on administrative POST actions and output escaping in the administration views.
+- PHP syntax and unit-test GitHub Actions workflow.
 
-## Important safety boundary
+## Install / test status
 
-This is an early development foundation, not a production-ready billing module. The current version does not authorise calls, change Asterisk dialplans, rate live CDRs, collect payments or credit balances. Manual-payment approval service code is present, but is not yet wired to FreePBX's database connection or an administrator UI. It must not be exposed until the PDO adapter, authentication, permission checks and CSRF protection are implemented and tested.
+The module targets FreePBX 17 and PHP 8.2+. The code has been committed to the development branch and CI is being used for PHP syntax and standalone unit checks. A clean FreePBX 17 staging installation, browser workflow test, permission/CSRF review and MariaDB integration test are still required before calling this release deployable.
 
-Do not deploy against live customer calls. The Asterisk integration must reserve prepaid funds before call connection, settle against actual answered duration, handle concurrent calls atomically and fail closed for PAYG if the billing service is unavailable. Emergency and other legally protected calls must be explicitly excluded from ordinary credit blocking.
+## Important billing boundaries
 
-## Development and tests
+- This milestone does not authorise calls, modify Asterisk dialplans, rate live CDRs or deduct call charges.
+- PAYG top-ups and administrator adjustments affect balances; pending payments never credit balances.
+- Manual top-ups and PAYG balance adjustments are restricted to PAYG accounts.
+- Contract renewals are prepared by an administrator and remain pending payment; there is no automatic collection.
+- Unlimited packages only include the destination classes explicitly configured by the administrator.
+- Invoice tax/VAT treatment must be configured correctly for the operator's circumstances. The module does not determine VAT registration or legal tax treatment.
+- Customer/admin screens are for authenticated FreePBX administrators with access to this module. Restrict module permissions to trusted billing staff.
 
-Run standalone checks with: php tests/run.php
+## Standalone tests
 
-Initial compatibility target: FreePBX 17 / PHP 8.2+. Installation and upgrade behaviour must still be verified on a clean FreePBX 17 staging system.
+`php tests/run.php`
 
-See docs/ROADMAP.md for planned milestones.
+See `docs/ROADMAP.md` for remaining work.
