@@ -80,8 +80,8 @@ final class SubscriptionService
             $sub = $query->fetch(PDO::FETCH_ASSOC);
             if (!$sub || $sub['status'] !== 'active') throw new DomainException('Only active subscriptions can be renewed.');
 
-            $nextStart = new \DateTimeImmutable($sub['next_billing_date']);
             if (empty($sub['next_billing_date'])) throw new DomainException('Subscription has no scheduled renewal date.');
+            $nextStart = new \DateTimeImmutable($sub['next_billing_date']);
             $today = new \DateTimeImmutable('today');
             if ($today < $nextStart) throw new DomainException('The renewal date has not arrived yet.');
             $followingStart = $this->nextMonth($nextStart);
