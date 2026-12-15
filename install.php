@@ -7,7 +7,7 @@ if (!defined('FREEPBX_IS_AUTH')) {
     die('No direct script access allowed');
 }
 
-$freepbx = \\FreePBX::create();
+$freepbx = \FreePBX::create();
 $db = $freepbx->Database;
 
 $statements = [
