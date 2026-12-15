@@ -109,7 +109,7 @@ final class SubscriptionService
         $this->audit($administratorId, 'subscription_cancelled', $subscriptionId, 'Cancelled by administrator');
     }
 
-    private function nextMonth(\\DateTimeImmutable $date): \\DateTimeImmutable
+    private function nextMonth(\DateTimeImmutable $date): \DateTimeImmutable
     {
         $firstNextMonth = $date->modify('first day of next month');
         $day = min((int)$date->format('d'), (int)$firstNextMonth->format('t'));
