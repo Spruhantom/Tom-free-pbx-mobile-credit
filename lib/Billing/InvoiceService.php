@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+namespace TomFMC\Billing;
+
+use DomainException;
+use PDO;
+use Throwable;
+
+final class InvoiceService
+{
+    public function __construct(private readonly PDO $pdo) {}
+
+    public function createForSubscription(int $subscriptionId, string $administratorId): int
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare(
+                'SELECT s.id, s.account_id, s.plan_id, s.period_start, s.period_end,
+                        p.plan_name, p.price_pence
+                   FROM tomfmc_subscriptions s
+                   JOIN tomfmc_plans p ON p.id = s.plan_id
+                  WHERE s.id = :id
+                  FOR UPDATE'
+            );
+            $query->execute([':id' => $subscriptionId]);
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$row) throw new DomainException('Subscription not found.');
+
+            $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices WHERE subscription_id = :id AND period_start = :start AND period_end = :end");
+            $existing->execute([':id' => $subscriptionId, ':start' => $row['period_start'], ':end' => $row['period_end']]);
+            if ($existing->fetch(PDO::FETCH_ASSOC)) throw new DomainException('An invoice already exists for this subscription period.');
+
+            $number = 'TMC-' . gmdate('Y') . '-' . strtoupper(bin2hex(random_bytes(4)));
+            $insert = $this->pdo->prepare(
+                "INSERT INTO tomfmc_invoices
+                    (invoice_number, account_id, subscription_id, period_start, period_end,
+                     subtotal_pence, tax_pence, total_pence, status, issued_at, due_at, created_at)
+                 VALUES (:number, :account, :subscription, :start, :end, :subtotal, 0, :total,
+                         'issued', UTC_TIMESTAMP(), :due, UTC_TIMESTAMP())"
+            );
+            $insert->execute([
+                ':number' => $number, ':account' => $row['account_id'], ':subscription' => $subscriptionId,
+                ':start' => $row['period_start'], ':end' => $row['period_end'],
+                ':subtotal' => $row['price_pence'], ':total' => $row['price_pence'],
+                ':due' => $row['period_start'],
+            ]);
+            $invoiceId = (int)$this->pdo->lastInsertId();
+
+            $line = $this->pdo->prepare(
+                'INSERT INTO tomfmc_invoice_lines (invoice_id, description, quantity, unit_amount_pence, line_total_pence)
+                 VALUES (:invoice, :description, 1, :unit, :total)'
+            );
+            $line->execute([
+                ':invoice' => $invoiceId, ':description' => 'Monthly subscription: ' . $row['plan_name'],
+                ':unit' => $row['price_pence'], ':total' => $row['price_pence'],
+            ]);
+
+            $audit = $this->pdo->prepare(
+                "INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
+                 VALUES (:actor, 'invoice_issued', 'invoice', :id, :details, UTC_TIMESTAMP())"
+            );
+            $audit->execute([':actor' => $administratorId, ':id' => (string)$invoiceId, ':details' => $number]);
+            $this->pdo->commit();
+            return $invoiceId;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
+    }
+
+    public function markPaidManually(int $invoiceId, string $reference, string $administratorId): void
+    {
+        if (trim($reference) === '') throw new DomainException('Record the manual payment reference.');
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare("SELECT id, status FROM tomfmc_invoices WHERE id = :id FOR UPDATE");
+            $query->execute([':id' => $invoiceId]);
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$invoice || $invoice['status'] !== 'issued') throw new DomainException('Only issued invoices can be marked paid.');
+
+            $update = $this->pdo->prepare(
+                "UPDATE tomfmc_invoices SET status = 'paid', paid_at = UTC_TIMESTAMP(),
+                        payment_reference = :reference WHERE id = :id AND status = 'issued'"
+            );
+            $update->execute([':reference' => $reference, ':id' => $invoiceId]);
+            if ($update->rowCount() !== 1) throw new DomainException('Invoice payment status changed concurrently.');
+
+            $audit = $this->pdo->prepare(
+                "INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
+                 VALUES (:actor, 'invoice_marked_paid', 'invoice', :id, :details, UTC_TIMESTAMP())"
+            );
+            $audit->execute([':actor' => $administratorId, ':id' => (string)$invoiceId, ':details' => $reference]);
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
+    }
+
+    public function statement(int $accountId, string $from, string $to): array
+    {
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $from);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $to);
+        if (!$start || !$end || $start > $end || $end->diff($start)->days > 3660) {
+            throw new DomainException('Statement date range is invalid or too long.');
+        }
+
+        $ledger = $this->pdo->prepare(
+            'SELECT created_at AS entry_date, entry_type, description, amount_pence, balance_after_pence
+               FROM tomfmc_ledger
+              WHERE account_id = :account AND created_at >= :start AND created_at < DATE_ADD(:end, INTERVAL 1 DAY)
+              ORDER BY created_at, id'
+        );
+        $ledger->execute([':account' => $accountId, ':start' => $from . ' 00:00:00', ':end' => $to . ' 00:00:00']);
+        return $ledger->fetchAll(PDO::FETCH_ASSOC);
+    }
+}
