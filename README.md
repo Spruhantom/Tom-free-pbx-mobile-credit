@@ -31,7 +31,7 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 ## SumUp online top-ups
 
 - Customer portal PAYG users can purchase £1.00–£500.00 top-ups through SumUp Hosted Checkout. The browser is redirected to SumUp; this module does not collect or store card details.
-- Configure these environment variables in the PHP-FPM/Apache environment used by FreePBX (do not commit them to Git): `TOMFMC_SUMUP_API_KEY`, `TOMFMC_SUMUP_MERCHANT_CODE`, `TOMFMC_PORTAL_BASE_URL` and `TOMFMC_VOUCHER_ENCRYPTION_KEY`.
+- Configure these environment variables in the PHP-FPM/Apache environment used by FreePBX (do not commit them to Git): `TOMFMC_SUMUP_API_KEY`, `TOMFMC_SUMUP_MERCHANT_CODE`, `TOMFMC_PORTAL_BASE_URL` and `TOMFMC_VOUCHER_ENCRYPTION_KEY`. Add `TOMFMC_SUMUP_PUBLIC_KEY` to enable Apple Pay and Google Pay wallet buttons.
 - `TOMFMC_PORTAL_BASE_URL` must be the full HTTPS base URL of the installed module directory, for example `https://pbx.example.com/admin/modules/tomfreepbxmobilecredit`. SumUp posts checkout status updates to `/sumup-webhook.php`.
 - Generate the voucher encryption key with `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Store it securely and back it up: existing paid voucher PINs cannot be revealed if this key is lost. The key must decode from Base64 to exactly 32 bytes.
 - Enable the SumUp API key and Hosted Checkout for the merchant. Use a SumUp sandbox merchant and sandbox API key for acceptance testing before switching to live credentials.
@@ -40,6 +40,15 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - SumUp Hosted Checkout sessions are time-limited. Customers can retry an expired or failed order by starting a new checkout. Manual top-up requests remain available.
 - Requires PHP cURL and Sodium extensions, outbound HTTPS access to `api.sumup.com`, HTTPS on the customer portal, and the new schema migration (version 7).
 - Do not enable live payments until sandbox tests cover successful, declined, expired, mismatched-amount, wrong-currency, duplicate-webhook, delayed-webhook and database-failure cases.
+
+### Apple Pay and Google Pay wallet checkout
+
+- The customer portal offers SumUp Swift Checkout wallet buttons for Apple Pay and Google Pay when supported by the customer's browser/device and enabled for the SumUp merchant. Standard SumUp Hosted Checkout remains available as a fallback.
+- In addition to the existing SumUp API key and merchant code, configure `TOMFMC_SUMUP_PUBLIC_KEY` with the public merchant key from the SumUp Dashboard (the `sup_pk_` key). This is a public browser key, not the private API key. Never expose `TOMFMC_SUMUP_API_KEY`.
+- Register the customer portal's exact HTTPS domain in SumUp Dashboard > Settings > For developers > Payment wallets. Complete Apple Pay domain verification and Google Pay onboarding for production and sandbox as required by SumUp. Wallet availability is merchant- and browser-dependent; the portal only renders wallet methods returned as available by the Swift Checkout SDK.
+- Wallet payments use a server-created non-hosted SumUp checkout. The browser SDK authorises Apple Pay or Google Pay and processes that checkout; the portal then asks the server to retrieve the checkout from SumUp and verify the merchant, checkout reference, GBP currency, exact amount and PAID status before issuing the voucher. The existing SumUp webhook can also fulfil a paid wallet checkout if the customer closes the page before the final portal confirmation.
+- The wallet checkout is available only over HTTPS. Test on real supported devices/browsers with SumUp sandbox credentials. Apple Pay generally requires an Apple device/browser with an eligible Wallet card; Google Pay requires a supported browser/device and an eligible Google Pay payment method. A missing wallet button does not prevent customers using Hosted Checkout.
+- Requires the SumUp public merchant key and SumUp wallet payment methods to be enabled for the merchant. No card or wallet credentials are collected or stored by the module.
 
 ## PayPal online top-ups
 
