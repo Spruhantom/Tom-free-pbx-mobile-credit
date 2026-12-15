@@ -61,7 +61,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             header('Content-Type: application/json; charset=utf-8');
             try {
                 if (!$user) throw new \DomainException('Please sign in again.');
-                $amount=\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['wallet_amount'] ?? '0'));
+                $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['wallet_amount'] ?? '0'));
                 $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
                 $walletOrder=$sumup->createWalletCheckoutForCustomer((int)$user['id'],$amount,$baseUrl);
                 echo json_encode(['ok'=>true]+$walletOrder, JSON_THROW_ON_ERROR);
