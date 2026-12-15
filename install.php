@@ -296,15 +296,15 @@ $reservationMigrations = [
 foreach ($reservationMigrations as $column => $sql) {
     if (!in_array($column, $reservationColumns, true)) $db->exec($sql);
 }
-$accountColumns = $db->query("SHOW COLUMNS FROM tomfmc_accounts")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$accountColumns = $db->query("SHOW COLUMNS FROM tomfmc_accounts")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('overage_limit_pence', $accountColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_accounts ADD COLUMN overage_limit_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER credit_limit_pence");
 }
-$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('overage_reserved_pence', $reservationColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_call_reservations ADD COLUMN overage_reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence");
 }
-$invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('invoice_type', $invoiceColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_invoices ADD COLUMN invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription' AFTER subscription_id");
 }
