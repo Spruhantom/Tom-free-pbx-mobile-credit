@@ -81,7 +81,11 @@ final class SubscriptionService
             if (!$sub || $sub['status'] !== 'active') throw new DomainException('Only active subscriptions can be renewed.');
 
             $nextStart = new \DateTimeImmutable($sub['next_billing_date']);
-            $nextEnd = $nextStart->modify('+1 month')->modify('-1 day');
+            if (empty($sub['next_billing_date'])) throw new DomainException('Subscription has no scheduled renewal date.');
+            $today = new \DateTimeImmutable('today');
+            if ($today < $nextStart) throw new DomainException('The renewal date has not arrived yet.');
+            $followingStart = $this->nextMonth($nextStart);
+            $nextEnd = $followingStart->modify('-1 day');
             $update = $this->pdo->prepare(
                 "UPDATE tomfmc_subscriptions
                     SET status = 'pending_payment', period_start = :start, period_end = :end,
