@@ -31,10 +31,16 @@ $error = '';
 $success = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $action=(string)($_POST['action'] ?? '');
     if (!hash_equals((string)$csrf,(string)($_POST['_csrf'] ?? ''))) {
+        if (in_array($action, ['sumup_wallet_create','sumup_wallet_confirm'], true)) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code(403);
+            echo json_encode(['ok'=>false,'message'=>'Security token expired. Refresh the page and try again.']);
+            exit;
+        }
         http_response_code(403); exit('Security token expired. Refresh and try again.');
     }
-    $action=(string)($_POST['action'] ?? '');
     if (!$user && in_array($action, ['sumup_wallet_create','sumup_wallet_confirm'], true)) {
         header('Content-Type: application/json; charset=utf-8');
         http_response_code(401);
