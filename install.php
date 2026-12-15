@@ -178,6 +178,47 @@ $statements = [
         installed_at DATETIME NOT NULL,
         PRIMARY KEY (version)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_portal_users (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, account_id BIGINT UNSIGNED NOT NULL,
+        email VARCHAR(190) NOT NULL, password_hash VARCHAR(255) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'active', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_portal_email (email), UNIQUE KEY uq_tomfmc_portal_account (account_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_portal_sessions (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL,
+        token_hash CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, ip_address VARCHAR(45) NULL,
+        user_agent VARCHAR(255) NULL, created_at DATETIME NOT NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_portal_token (token_hash), KEY idx_tomfmc_portal_session_expiry (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_portal_login_attempts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, email_hash CHAR(64) NOT NULL,
+        ip_hash CHAR(64) NOT NULL, successful TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL,
+        PRIMARY KEY (id), KEY idx_tomfmc_login_email_time (email_hash,created_at), KEY idx_tomfmc_login_ip_time (ip_hash,created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_rates (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, prefix VARCHAR(16) NOT NULL,
+        destination_class VARCHAR(40) NOT NULL, rate_pence_per_minute BIGINT UNSIGNED NOT NULL,
+        connection_fee_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, billing_increment_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 60,
+        status VARCHAR(20) NOT NULL DEFAULT 'active', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_rate_prefix (prefix), KEY idx_tomfmc_rate_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_call_reservations (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, uniqueid VARCHAR(150) NOT NULL,
+        account_id BIGINT UNSIGNED NOT NULL, subscription_id BIGINT UNSIGNED NULL,
+        source_extension VARCHAR(40) NOT NULL, destination VARCHAR(80) NOT NULL, destination_class VARCHAR(40) NOT NULL,
+        max_duration_seconds INT UNSIGNED NOT NULL, reserved_seconds INT UNSIGNED NOT NULL DEFAULT 0,
+        reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, state VARCHAR(20) NOT NULL DEFAULT 'authorised',
+        expires_at DATETIME NOT NULL, actual_seconds INT UNSIGNED NULL, actual_pence BIGINT UNSIGNED NULL,
+        created_at DATETIME NOT NULL, settled_at DATETIME NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_reservation_uid (uniqueid),
+        KEY idx_tomfmc_reservation_state_expiry (state,expires_at), KEY idx_tomfmc_reservation_account (account_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_reminder_log (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, event_key VARCHAR(190) NOT NULL,
+        account_id BIGINT UNSIGNED NOT NULL, invoice_id BIGINT UNSIGNED NULL,
+        reminder_type VARCHAR(40) NOT NULL, sent_at DATETIME NOT NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_reminder_event (event_key), KEY idx_tomfmc_reminder_account (account_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS tomfmc_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         administrator_id VARCHAR(190) NOT NULL,
@@ -193,10 +234,7 @@ $statements = [
 ];
 
 foreach ($statements as $statement) {
-    $result = $db->query($statement);
-    if (DB::isError($result)) {
-        throw new \RuntimeException('Tom FreePBX Mobile Credit database installation failed: ' . $result->getMessage());
-    }
+    $db->exec($statement);
 }
 
 // Upgrade older v0.1 installations without dropping customer billing data.
@@ -207,7 +245,7 @@ if (!in_array('company_name', $customerColumns, true)) {
 if (!in_array('billing_address', $customerColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN billing_address TEXT NULL AFTER company_name");
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (2, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (3, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
