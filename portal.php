@@ -51,6 +51,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             header('Location: portal.php'); exit;
         }
         if (!$user) throw new \DomainException('Please sign in again.');
+        if ($action === 'sumup_wallet_create') {
+            header('Content-Type: application/json; charset=utf-8');
+            try {
+                if (!$user) throw new \\DomainException('Please sign in again.');
+                $amount=\\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['wallet_amount'] ?? '0'));
+                $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
+                $walletOrder=$sumup->createWalletCheckoutForCustomer((int)$user['id'],$amount,$baseUrl);
+                echo json_encode(['ok'=>true]+$walletOrder, JSON_THROW_ON_ERROR);
+            } catch (\\Throwable $walletError) {
+                http_response_code(400);
+                echo json_encode(['ok'=>false,'message'=>$walletError->getMessage()]);
+            }
+            exit;
+        }
+        if ($action === 'sumup_wallet_confirm') {
+            header('Content-Type: application/json; charset=utf-8');
+            try {
+                if (!$user) throw new \\DomainException('Please sign in again.');
+                $checkoutId=(string)($_POST['checkout_id'] ?? '');
+                if (!$sumup->verifyAndFulfilForCustomer((int)$user['id'],$checkoutId)) {
+                    throw new \\DomainException('SumUp has not confirmed this wallet payment. Your account has not been credited yet.');
+                }
+                echo json_encode(['ok'=>true]);
+            } catch (\\Throwable $walletError) {
+                http_response_code(400);
+                echo json_encode(['ok'=>false,'message'=>$walletError->getMessage()]);
+            }
+            exit;
+        }
         if ($action === 'sumup_checkout') {
             $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['sumup_amount'] ?? '0'));
             $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
@@ -180,10 +209,16 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <h2>Hello, <?php echo $escape($data['account']['display_name']); ?></h2><p class="muted">Account #<?php echo (int)$data['account']['id']; ?> · <?php echo $escape(strtoupper($data['account']['account_type'])); ?></p>
 <div class="grid"><div><small>Current balance</small><div class="balance"><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$data['account']['balance_pence'])); ?></div></div><div><small>Account status</small><div class="balance" style="font-size:22px"><?php echo $escape($data['account']['status']); ?></div></div></div></section>
 <?php if($data['account']['account_type']==='payg'): ?>
-<section class="panel"><h2>Buy telephone credit online</h2><p class="muted">Pay securely using SumUp Hosted Checkout. Your voucher PIN is issued after SumUp confirms payment.</p>
+<section class="panel"><h2>Buy telephone credit online</h2><p class="muted">Choose SumUp Hosted Checkout for card payments, or use Apple Pay / Google Pay when your device, browser and merchant account support them. Your voucher PIN is issued only after SumUp confirms payment.</p>
 <form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
 <label>Top-up amount (£)<br><input name="sumup_amount" type="number" min="1" max="500" step="0.01" value="10.00" required></label><br>
-<button name="action" value="sumup_checkout">Pay securely with SumUp</button></form></section>
+<button name="action" value="sumup_checkout">Continue to SumUp checkout</button></form>
+<div id="sumup-wallet-area" data-public-key="<?php echo $escape((string)getenv('TOMFMC_SUMUP_PUBLIC_KEY')); ?>" data-csrf="<?php echo $escape($csrf); ?>" style="margin-top:1.25rem">
+<h3>Express wallet checkout</h3>
+<label>Top-up amount (£)<br><input id="sumup-wallet-amount" type="number" min="1" max="500" step="0.01" value="10.00" required></label>
+<div id="sumup-wallet-buttons" style="margin-top:.75rem"></div>
+<p id="sumup-wallet-message" class="muted" role="status" aria-live="polite">Apple Pay and Google Pay buttons appear when supported by this browser and merchant account.</p>
+</div></section>
 <?php if($revealedSumupPin !== null): ?><section class="panel"><h2>Your top-up voucher PIN</h2><p>Keep this 12-digit PIN safe. You can redeem it using the telephone top-up IVR.</p><p class="balance" style="letter-spacing:.12em"><?php echo $escape($revealedSumupPin); ?></p></section><?php endif; ?>
 <section class="panel"><h2>Pay with PayPal</h2><p class="muted">PayPal Checkout is available alongside SumUp. Your voucher PIN is issued only after the payment has been captured and verified by the server.</p>
 <form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
@@ -215,4 +250,81 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <section class="panel"><h2>Subscriptions</h2><table><thead><tr><th>Package</th><th>Status</th><th>Period</th><th>Next renewal</th></tr></thead><tbody>
 <?php foreach($data['subscriptions'] as $sub): ?><tr><td><?php echo $escape($sub['plan_name']); ?></td><td><?php echo $escape($sub['status']); ?></td><td><?php echo $escape($sub['period_start']); ?> – <?php echo $escape($sub['period_end']); ?></td><td><?php echo $escape($sub['next_billing_date']); ?></td></tr><?php endforeach; ?>
 <?php if(!$data['subscriptions']): ?><tr><td colspan="4">No active subscription.</td></tr><?php endif; ?></tbody></table></section>
-<?php endif; ?></main></body></html>
+<?php endif; ?></main><script src="https://js.sumup.com/swift-checkout/v1/sdk.js"></script>
+<script>
+(function () {
+  const root = document.getElementById('sumup-wallet-area');
+  if (!root) return;
+  const message = document.getElementById('sumup-wallet-message');
+  const container = document.getElementById('sumup-wallet-buttons');
+  const amountInput = document.getElementById('sumup-wallet-amount');
+  const publicKey = root.dataset.publicKey || '';
+  const csrf = root.dataset.csrf || '';
+  const say = (value) => { message.textContent = value; };
+  if (!publicKey.startsWith('sup_pk_')) {
+    say('Wallet checkout is not configured yet. SumUp Hosted Checkout remains available.');
+    return;
+  }
+  if (!window.SumUp || !window.SumUp.SwiftCheckout) {
+    say('SumUp wallet checkout could not load. Please use the standard SumUp checkout.');
+    return;
+  }
+  const client = new window.SumUp.SwiftCheckout(publicKey);
+  const availabilityRequest = client.paymentRequest({
+    countryCode: 'GB',
+    locale: 'en-GB',
+    total: { label: 'Telephone credit', amount: { currency: 'GBP', value: '10.00' } }
+  });
+  availabilityRequest.canMakePayment().then((available) => {
+    if (!available) {
+      say('Apple Pay and Google Pay are not available in this browser or merchant configuration.');
+      return;
+    }
+    return availabilityRequest.availablePaymentMethods().then((methods) => {
+      const wallets = methods.filter((method) => ['apple_pay', 'google_pay'].includes(method.id));
+      if (!wallets.length) {
+        say('This SumUp merchant has not enabled Apple Pay or Google Pay for this checkout.');
+        return;
+      }
+      const buttons = client.elements({ label: 'pay' });
+      buttons.onSubmit(async (paymentMethodEvent) => {
+        try {
+          const amount = amountInput.value.trim();
+          if (!/^(?:[1-9]\\d{0,2})(?:\\.\\d{1,2})?$/.test(amount) || Number(amount) < 1 || Number(amount) > 500) {
+            throw new Error('Enter a top-up between £1.00 and £500.00.');
+          }
+          const request = client.paymentRequest({
+            countryCode: 'GB',
+            locale: 'en-GB',
+            total: { label: 'Tom FreePBX telephone credit', amount: { currency: 'GBP', value: Number(amount).toFixed(2) } }
+          });
+          const paymentResponse = await request.show(paymentMethodEvent);
+          const createData = new FormData();
+          createData.append('_csrf', csrf);
+          createData.append('action', 'sumup_wallet_create');
+          createData.append('wallet_amount', amount);
+          const createResponse = await fetch('portal.php', { method: 'POST', body: createData, credentials: 'same-origin' });
+          const created = await createResponse.json();
+          if (!createResponse.ok || !created.ok) throw new Error(created.message || 'Unable to prepare the wallet payment.');
+          const result = await client.processCheckout(created.checkout_id, paymentResponse);
+          if (!result || result.status !== 'PAID') throw new Error((result && result.message) || 'The wallet payment was not completed.');
+          const confirmData = new FormData();
+          confirmData.append('_csrf', csrf);
+          confirmData.append('action', 'sumup_wallet_confirm');
+          confirmData.append('checkout_id', created.checkout_id);
+          const confirmResponse = await fetch('portal.php', { method: 'POST', body: confirmData, credentials: 'same-origin' });
+          const confirmed = await confirmResponse.json();
+          if (!confirmResponse.ok || !confirmed.ok) throw new Error(confirmed.message || 'Payment is awaiting server verification. Refresh your purchase history shortly.');
+          say('Payment verified. Your voucher is ready.');
+          window.location.reload();
+        } catch (error) {
+          say(error && error.message ? error.message : 'Wallet payment could not be completed. You can try again or use SumUp Hosted Checkout.');
+        }
+      });
+      buttons.mount({ paymentMethods: wallets, container: container });
+      say('Choose Apple Pay or Google Pay. Only wallet methods enabled and available for this device are shown.');
+    });
+  }).catch(() => say('Wallet availability could not be checked. Please use SumUp Hosted Checkout.'));
+})();
+</script>
+</body></html>
