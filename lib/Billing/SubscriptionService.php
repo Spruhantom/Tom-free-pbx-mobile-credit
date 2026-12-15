@@ -107,10 +107,17 @@ final class SubscriptionService
 
     public function cancel(int $subscriptionId, string $administratorId): void
     {
-        $query = $this->pdo->prepare("UPDATE tomfmc_subscriptions SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = :id AND status IN ('active', 'pending_payment')");
-        $query->execute([':id' => $subscriptionId]);
-        if ($query->rowCount() !== 1) throw new DomainException('Subscription cannot be cancelled in its current state.');
-        $this->audit($administratorId, 'subscription_cancelled', $subscriptionId, 'Cancelled by administrator');
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare("UPDATE tomfmc_subscriptions SET status = 'cancelled', updated_at = UTC_TIMESTAMP() WHERE id = :id AND status IN ('active', 'pending_payment')");
+            $query->execute([':id' => $subscriptionId]);
+            if ($query->rowCount() !== 1) throw new DomainException('Subscription cannot be cancelled in its current state.');
+            $this->audit($administratorId, 'subscription_cancelled', $subscriptionId, 'Cancelled by administrator');
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
     private function nextMonth(\DateTimeImmutable $date): \DateTimeImmutable
