@@ -15,6 +15,21 @@ foreach ($data['customers'] as $customer) {
     $accountOptions[] = ['id' => $customer['account_id'], 'label' => $customer['display_name'] . ' — ' . $customer['account_type'] . ' — #' . $customer['account_id']];
 }
 ?>
+<?php if (!empty($data['invoiceDetail'])): $invoice = $data['invoiceDetail']; ?>
+<style>@media print { .no-print { display:none !important; } body { background:#fff !important; } }</style>
+<div class="container-fluid" style="max-width:900px">
+    <div class="no-print" style="margin:15px 0"><button class="btn btn-primary" onclick="window.print()">Print invoice</button> <a class="btn btn-default" href="config.php?display=tomfreepbxmobilecredit">Back to billing</a></div>
+    <h1>Invoice <?php echo $e($invoice['invoice_number']); ?></h1>
+    <p><strong><?php echo $e($invoice['display_name']); ?></strong><br><?php echo nl2br($e($invoice['billing_address'])); ?><br><?php echo $e($invoice['email']); ?></p>
+    <p>Issued: <?php echo $e($invoice['issued_at'] ?: 'Draft'); ?> · Due: <?php echo $e($invoice['due_at']); ?> · Status: <?php echo $e($invoice['status']); ?></p>
+    <p>Service period: <?php echo $e($invoice['period_start']); ?> to <?php echo $e($invoice['period_end']); ?></p>
+    <table class="table table-bordered"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>
+    <?php foreach ($invoice['lines'] as $line): ?><tr><td><?php echo $e($line['description']); ?></td><td><?php echo (int)$line['quantity']; ?></td><td><?php echo $money($line['unit_amount_pence']); ?></td><td><?php echo $money($line['line_total_pence']); ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <table class="table" style="max-width:360px;margin-left:auto"><tr><th>Subtotal</th><td><?php echo $money($invoice['subtotal_pence']); ?></td></tr><tr><th>Tax (<?php echo $invoice['tax_rate_basis_points'] === null ? 'not set' : number_format(((int)$invoice['tax_rate_basis_points'])/100,2).'%'; ?>)</th><td><?php echo $invoice['tax_pence'] === null ? 'Not calculated' : $money($invoice['tax_pence']); ?></td></tr><tr><th>Total</th><td><strong><?php echo $money($invoice['total_pence']); ?></strong></td></tr></table>
+    <?php if (!empty($invoice['payment_reference'])): ?><p>Payment reference: <?php echo $e($invoice['payment_reference']); ?></p><?php endif; ?>
+</div>
+<?php return; endif; ?>
 <div class="container-fluid">
     <h1><?php echo $e(_('Tom FreePBX Mobile Credit')); ?></h1>
     <p class="text-muted"><?php echo $e(_('Manage customers, prepaid balances, manual payments, monthly plans, subscriptions, invoices and statements. Live call charging is not enabled.')); ?></p>
