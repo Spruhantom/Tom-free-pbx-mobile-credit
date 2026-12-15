@@ -97,11 +97,18 @@ final class SumUpCheckoutService
         $checkout = $this->request('GET', '/v0.1/checkouts/' . rawurlencode($checkoutId), $apiKey);
         $expectedAmount = (int)$order['amount_pence'];
         $actualAmount = isset($checkout['amount']) ? Money::poundsToPence(number_format((float)$checkout['amount'], 2, '.', '')) : -1;
-        if (($checkout['status'] ?? '') !== 'PAID'
-            || ($checkout['currency'] ?? '') !== 'GBP'
+        if (($checkout['currency'] ?? '') !== 'GBP'
             || ($checkout['merchant_code'] ?? '') !== $merchant
             || ($checkout['checkout_reference'] ?? '') !== $order['checkout_reference']
             || $actualAmount !== $expectedAmount) {
+            return false;
+        }
+        $checkoutStatus = (string)($checkout['status'] ?? '');
+        if ($checkoutStatus !== 'PAID') {
+            if (in_array($checkoutStatus, ['FAILED', 'EXPIRED'], true)) {
+                $statusUpdate = $this->pdo->prepare("UPDATE tomfmc_sumup_orders SET status=:status WHERE id=:id AND status='pending'");
+                $statusUpdate->execute([':status' => strtolower($checkoutStatus), ':id' => $order['id']]);
+            }
             return false;
         }
 
