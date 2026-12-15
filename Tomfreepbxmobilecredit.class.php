@@ -254,6 +254,16 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
                     $this->flash('success', 'Subscription created and a draft invoice generated.');
                     break;
 
+                case 'create_overage_invoice':
+                    $invoiceId = (new InvoiceService($this->db))->createOverageInvoiceForPeriod(
+                        (int)($_POST['subscription_id'] ?? 0),
+                        (string)($_POST['period_start'] ?? ''),
+                        (string)($_POST['period_end'] ?? ''),
+                        $actor
+                    );
+                    $this->flash('success', 'Draft contract overage invoice #'.$invoiceId.' created. Review tax before issuing.');
+                    break;
+
                 case 'generate_invoice':
                     (new InvoiceService($this->db))->createForSubscription((int)($_POST['subscription_id'] ?? 0), $actor);
                     $this->flash('success', 'Draft invoice generated for the pending subscription period.');
