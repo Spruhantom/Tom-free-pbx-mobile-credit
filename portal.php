@@ -35,6 +35,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         http_response_code(403); exit('Security token expired. Refresh and try again.');
     }
     $action=(string)($_POST['action'] ?? '');
+    if (!$user && in_array($action, ['sumup_wallet_create','sumup_wallet_confirm'], true)) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(401);
+        echo json_encode(['ok'=>false,'message'=>'Please sign in again.']);
+        exit;
+    }
     try {
         if ($action === 'login') {
             $identity=$portal->authenticate((string)($_POST['email'] ?? ''),(string)($_POST['password'] ?? ''),(string)($_SERVER['REMOTE_ADDR'] ?? ''));
@@ -54,12 +60,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($action === 'sumup_wallet_create') {
             header('Content-Type: application/json; charset=utf-8');
             try {
-                if (!$user) throw new \\DomainException('Please sign in again.');
-                $amount=\\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['wallet_amount'] ?? '0'));
+                if (!$user) throw new \DomainException('Please sign in again.');
+                $amount=\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['wallet_amount'] ?? '0'));
                 $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
                 $walletOrder=$sumup->createWalletCheckoutForCustomer((int)$user['id'],$amount,$baseUrl);
                 echo json_encode(['ok'=>true]+$walletOrder, JSON_THROW_ON_ERROR);
-            } catch (\\Throwable $walletError) {
+            } catch (\Throwable $walletError) {
                 http_response_code(400);
                 echo json_encode(['ok'=>false,'message'=>$walletError->getMessage()]);
             }
@@ -68,13 +74,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($action === 'sumup_wallet_confirm') {
             header('Content-Type: application/json; charset=utf-8');
             try {
-                if (!$user) throw new \\DomainException('Please sign in again.');
+                if (!$user) throw new \DomainException('Please sign in again.');
                 $checkoutId=(string)($_POST['checkout_id'] ?? '');
                 if (!$sumup->verifyAndFulfilForCustomer((int)$user['id'],$checkoutId)) {
-                    throw new \\DomainException('SumUp has not confirmed this wallet payment. Your account has not been credited yet.');
+                    throw new \DomainException('SumUp has not confirmed this wallet payment. Your account has not been credited yet.');
                 }
                 echo json_encode(['ok'=>true]);
-            } catch (\\Throwable $walletError) {
+            } catch (\Throwable $walletError) {
                 http_response_code(400);
                 echo json_encode(['ok'=>false,'message'=>$walletError->getMessage()]);
             }
@@ -290,7 +296,7 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
       buttons.onSubmit(async (paymentMethodEvent) => {
         try {
           const amount = amountInput.value.trim();
-          if (!/^(?:[1-9]\\d{0,2})(?:\\.\\d{1,2})?$/.test(amount) || Number(amount) < 1 || Number(amount) > 500) {
+          if (!/^(?:[1-9]\d{0,2})(?:\.\d{1,2})?$/.test(amount) || Number(amount) < 1 || Number(amount) > 500) {
             throw new Error('Enter a top-up between £1.00 and £500.00.');
           }
           const request = client.paymentRequest({
