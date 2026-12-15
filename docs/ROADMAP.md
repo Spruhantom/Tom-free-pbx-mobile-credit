@@ -1,0 +1,45 @@
+# Development roadmap
+
+## v0.1.0 - Billing foundation
+
+- [x] FreePBX module metadata and BMO entry point
+- [x] Initial customer/account/extension/plan/subscription/payment/ledger/usage/audit schema
+- [x] GBP pence helpers and plan validation
+- [x] Transactional manual payment policy and service
+- [x] Standalone PHP tests
+
+## v0.2.0 - Administration and account management
+
+- [x] Customer creation with billing details and PAYG/contract account type
+- [x] Extension assignment and PAYG ledger adjustments
+- [x] Manual top-up submission and administrator approval/rejection
+- [x] Versioned monthly minute-bundle and destination-scoped unlimited plans
+- [x] Contract subscriptions, renewal dates and manual renewal preparation
+- [x] Draft/issued/paid invoices and printable invoice views
+- [x] Customer statements and CSRF-protected administration
+
+## v0.3.0 - Customer portal and billing operations
+
+- [x] Customer portal authentication, account-scoped access and login throttling
+- [x] Customer balance, call history, invoice, statement and subscription views
+- [x] Customer-submitted manual top-up requests and request status
+- [x] Downloadable invoice and statement PDFs
+- [x] Daily renewal reminders and weekly overdue-invoice reminders
+- [x] Manual customer portal login provisioning from the admin page
+- [ ] HTTPS deployment and customer browser acceptance testing
+- [ ] Configure and verify SMTP/PHP mail delivery
+- [ ] MariaDB integration and concurrent-login/top-up tests
+
+## v0.4.0 - Asterisk call authorisation and PAYG rating
+
+- [x] Destination-prefix tariff administration and longest-prefix matching
+- [x] PAYG maximum-charge reservation and post-call refund/charge settlement service
+- [x] Shared contract minute allowance reservation and reconciliation
+- [x] Local AGI adapter and opt-in outbound route example
+- [x] Emergency 999/112 billing bypass in the AGI adapter
+- [ ] FreePBX/Asterisk staging integration, CDR/hangup and call-timeout verification
+- [ ] Concurrent calls, interrupted AGI, duplicate hangup and database failover tests
+- [ ] Verify emergency routes remain available when the billing database is unavailable
+- [ ] Add stale-reservation reconciliation, tariff effective dates and contract overage policy
+
+**Live call charging remains opt-in and must not be enabled until staging and emergency-call checks are complete.**

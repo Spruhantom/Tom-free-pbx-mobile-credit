@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module>
+  <rawname>tomfreepbxmobilecredit</rawname>
+  <repo>standard</repo>
+  <name>Tom FreePBX Mobile Credit</name>
+  <version>0.3.0</version>
+  <publisher>TomOS / Toms Tech Support</publisher>
+  <license>GPLv3+</license>
+  <licenselink>https://www.gnu.org/licenses/gpl-3.0.txt</licenselink>
+  <type>setup</type>
+  <category>Admin</category>
+  <description>Prepaid PAYG credit, manual payment administration and monthly contract management for FreePBX.</description>
+  <menuitems>
+    <tomfreepbxmobilecredit>Mobile Credit</tomfreepbxmobilecredit>
+  </menuitems>
+  <supported>
+    <version>17.0</version>
+  </supported>
+  <depends>
+    <phpversion>8.2.0</phpversion>
+  </depends>
+  <changelog>
+    *0.3.0* Customer portal, PDF invoices/statements, customer top-up requests, billing reminders and opt-in Asterisk call authorisation/settlement adapter.
+    *0.2.0* Customer accounts, extension assignment, PAYG adjustments, manual payment approvals, versioned plans, subscription renewal dates, invoices and statements. Live call charging is not enabled.
+    *0.1.0* Initial account, plan, manual payment and ledger foundation.
+  </changelog>
+</module>

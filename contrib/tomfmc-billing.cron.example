@@ -1,0 +1,3 @@
+# Example: copy to /etc/cron.d/tomfmc-billing after setting your sender.
+# Replace accounts@example.com with a real monitored billing mailbox.
+0 8 * * * asterisk TOMFMC_BILLING_FROM=accounts@example.com /usr/bin/php /var/www/html/admin/modules/tomfreepbxmobilecredit/bin/tomfmc-daily.php
