@@ -75,3 +75,17 @@
 - [ ] PayPal sandbox end-to-end acceptance tests (approval, cancel, capture, webhook replay, delay, mismatch and retry)
 - [ ] Live PayPal app/webhook onboarding and production credential deployment
 - [ ] Payment reconciliation and refund/dispute handling policy
+
+
+## v0.7.0 - Apple Pay and Google Pay wallets
+
+- [x] SumUp non-hosted checkout creation for Swift Checkout wallet payments
+- [x] Apple Pay and Google Pay wallet buttons using SumUp Swift Checkout SDK
+- [x] Dynamic wallet availability detection; do not display unsupported methods
+- [x] Account-scoped customer confirmation and server-side SumUp checkout verification
+- [x] Reuse the existing idempotent SumUp voucher fulfilment and webhook flow
+- [x] Document public merchant key, HTTPS and wallet domain onboarding
+- [ ] Complete SumUp Apple Pay domain verification and Google Pay merchant onboarding
+- [ ] Test Apple Pay and Google Pay sandbox payments on supported physical devices/browsers
+- [ ] Validate webhook recovery when the customer closes the browser after wallet authorisation
+- [ ] Complete live merchant approval and production wallet acceptance tests
