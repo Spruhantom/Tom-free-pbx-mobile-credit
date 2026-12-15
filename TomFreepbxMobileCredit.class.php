@@ -88,7 +88,15 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
               ORDER BY i.created_at DESC LIMIT 100"
         )->fetchAll(PDO::FETCH_ASSOC);
 
-        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices');
+        $statement = [];
+        if (!empty($_GET['statement_account'])) {
+            $statement = (new InvoiceService($this->db))->statement(
+                (int)$_GET['statement_account'],
+                (string)($_GET['from'] ?? gmdate('Y-m-01')),
+                (string)($_GET['to'] ?? gmdate('Y-m-d'))
+            );
+        }
+        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices', 'statement');
     }
 
     public function doConfigPageInit($page): void
@@ -168,6 +176,21 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
                         'connection_fee_pence' => Money::poundsToPence((string)($_POST['connection_fee'] ?? '0')),
                     ], $actor);
                     $this->flash('success', 'Plan saved as a draft. Activate it after reviewing its destinations and prices.');
+                    break;
+
+                case 'revise_plan':
+                    $destinations = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['included_destinations'] ?? '')))));
+                    (new PlanService($this->db))->createRevision((int)($_POST['plan_id'] ?? 0), [
+                        'plan_name' => $_POST['plan_name'] ?? '',
+                        'plan_type' => $_POST['plan_type'] ?? '',
+                        'price_pence' => Money::poundsToPence((string)($_POST['price'] ?? '0')),
+                        'included_minutes' => $_POST['included_minutes'] ?? null,
+                        'included_destinations' => $destinations,
+                        'billing_increment_seconds' => $_POST['billing_increment_seconds'] ?? 60,
+                        'overage_rate_pence_per_minute' => isset($_POST['overage_rate']) && $_POST['overage_rate'] !== '' ? Money::poundsToPence((string)$_POST['overage_rate']) : null,
+                        'connection_fee_pence' => Money::poundsToPence((string)($_POST['connection_fee'] ?? '0')),
+                    ], $actor);
+                    $this->flash('success', 'A new draft plan version was created. Existing subscriptions remain on their original version.');
                     break;
 
                 case 'activate_plan':
