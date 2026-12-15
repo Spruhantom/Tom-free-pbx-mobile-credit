@@ -96,7 +96,11 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
                 (string)($_GET['to'] ?? gmdate('Y-m-d'))
             );
         }
-        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices', 'statement');
+        $invoiceDetail = null;
+        if (!empty($_GET['invoice_view'])) {
+            $invoiceDetail = (new InvoiceService($this->db))->getInvoice((int)$_GET['invoice_view']);
+        }
+        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices', 'statement', 'invoiceDetail');
     }
 
     public function doConfigPageInit($page): void
