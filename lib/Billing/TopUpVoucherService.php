@@ -94,6 +94,14 @@ final class TopUpVoucherService
             if ((int)$attempts->fetchColumn() >= 5) {
                 throw new DomainException('Too many attempts. Please try again later.');
             }
+            if ($callerHash !== null) {
+                $callerAttempts = $this->pdo->prepare("SELECT COUNT(*) FROM tomfmc_topup_attempts
+                    WHERE caller_hash=:caller AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)");
+                $callerAttempts->execute([':caller' => $callerHash]);
+                if ((int)$callerAttempts->fetchColumn() >= 10) {
+                    throw new DomainException('Too many attempts. Please try again later.');
+                }
+            }
 
             $attempt = $this->pdo->prepare("INSERT INTO tomfmc_topup_attempts (account_id, caller_hash, successful, created_at)
                 VALUES (:account, :caller, 0, UTC_TIMESTAMP())");
