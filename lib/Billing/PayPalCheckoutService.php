@@ -143,8 +143,12 @@ final class PayPalCheckoutService
         if ($order['status'] === 'paid') return true;
 
         $remote = $this->apiRequest('GET', '/v2/checkout/orders/' . rawurlencode($paypalOrderId));
-        $purchase = $remote['purchase_units'][0] ?? null;
-        $capture = $purchase['payments']['captures'][0] ?? null;
+        $purchaseUnits = $remote['purchase_units'] ?? [];
+        if (!is_array($purchaseUnits) || count($purchaseUnits) !== 1) return false;
+        $purchase = $purchaseUnits[0];
+        $captures = $purchase['payments']['captures'] ?? [];
+        if (!is_array($captures) || count($captures) !== 1) return false;
+        $capture = $captures[0];
         $expectedMerchant = trim((string)getenv('TOMFMC_PAYPAL_MERCHANT_ID'));
         $expectedPence = (int)$order['amount_pence'];
         $actualPence = $this->safePence($capture['amount']['value'] ?? null);
