@@ -4,10 +4,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../lib/Billing/Money.php';
 require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
 require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
+require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
 use TomFMC\Billing\ManualPaymentPolicy;
+use TomFMC\Billing\SimplePdf;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
@@ -59,5 +61,9 @@ try {
     $transitionRejected = true;
 }
 $assert($transitionRejected, 'Approved payment must be immutable');
+
+$pdf = SimplePdf::render('Test invoice', ['Invoice #1', 'Total: GBP 12.34']);
+$assert(str_starts_with($pdf, '%PDF-1.4'), 'PDF header missing');
+$assert(str_ends_with($pdf, '%%EOF'), 'PDF trailer missing');
 
 echo "OK: {$assertions} assertions passed\n";

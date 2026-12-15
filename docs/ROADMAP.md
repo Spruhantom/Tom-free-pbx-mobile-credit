@@ -10,42 +10,36 @@
 
 ## v0.2.0 - Administration and account management
 
-- [x] FreePBX PDO database connection and BMO admin controller
 - [x] Customer creation with billing details and PAYG/contract account type
-- [x] Extension assignment to customer accounts
-- [x] PAYG balance adjustments with mandatory reason and ledger/audit entries
-- [x] Manual payment submission and administrator approval/rejection screens
-- [x] Manual payment approval atomically credits PAYG balance and posts ledger/audit rows
-- [x] Monthly fixed-minute and destination-scoped unlimited package creation
-- [x] Package editing by creating a new draft version
-- [x] Contract subscriptions with start/end and next renewal dates
-- [x] Manual renewal preparation and cancellation
-- [x] Draft/issued/paid subscription invoices with tax-rate entry and manual payment reference
-- [x] Printable invoice detail view
-- [x] Customer statements combining PAYG ledger activity and contract invoice charges/payments
-- [x] CSRF checks for administrative POST actions and escaped output in views
-- [ ] Full FreePBX 17 staging install and browser workflow verification
-- [ ] Verify module ACL behaviour with restricted administrator accounts
-- [ ] MariaDB concurrency and transaction integration tests
-- [ ] Migration/versioning and rollback-safe upgrade path
+- [x] Extension assignment and PAYG ledger adjustments
+- [x] Manual top-up submission and administrator approval/rejection
+- [x] Versioned monthly minute-bundle and destination-scoped unlimited plans
+- [x] Contract subscriptions, renewal dates and manual renewal preparation
+- [x] Draft/issued/paid invoices and printable invoice views
+- [x] Customer statements and CSRF-protected administration
 
-## v0.3.0 - Customer self-service and billing operations
+## v0.3.0 - Customer portal and billing operations
 
-- Customer portal authentication and account-level permissions
-- Customer-visible balances, statements, invoices and payment instructions
-- Scheduled renewal reminders and overdue invoice handling
-- Customer contact and extension reassignment workflows
-- Invoice PDF generation and configurable business identity/VAT details
-- Admin exports and financial reconciliation reports
+- [x] Customer portal authentication, account-scoped access and login throttling
+- [x] Customer balance, call history, invoice, statement and subscription views
+- [x] Customer-submitted manual top-up requests and request status
+- [x] Downloadable invoice and statement PDFs
+- [x] Daily renewal reminders and weekly overdue-invoice reminders
+- [x] Manual customer portal login provisioning from the admin page
+- [ ] HTTPS deployment and customer browser acceptance testing
+- [ ] Configure and verify SMTP/PHP mail delivery
+- [ ] MariaDB integration and concurrent-login/top-up tests
 
-## v0.4.0 - Asterisk call rating and controlled PBX integration
+## v0.4.0 - Asterisk call authorisation and PAYG rating
 
-- UK destination-prefix tariff management and effective dates
-- Idempotent CDR ingestion and call rating
-- Pre-call PAYG credit reservation and post-call settlement
-- Monthly allowance reservation and usage reconciliation
-- Supported FreePBX dialplan hooks with emergency-call exclusions
-- Fail-closed PAYG authorisation when billing is unavailable
-- Concurrency, duplicate-event and interrupted-call tests
+- [x] Destination-prefix tariff administration and longest-prefix matching
+- [x] PAYG maximum-charge reservation and post-call refund/charge settlement service
+- [x] Shared contract minute allowance reservation and reconciliation
+- [x] Local AGI adapter and opt-in outbound route example
+- [x] Emergency 999/112 billing bypass in the AGI adapter
+- [ ] FreePBX/Asterisk staging integration, CDR/hangup and call-timeout verification
+- [ ] Concurrent calls, interrupted AGI, duplicate hangup and database failover tests
+- [ ] Verify emergency routes remain available when the billing database is unavailable
+- [ ] Add stale-reservation reconciliation, tariff effective dates and contract overage policy
 
-**Live call charging remains disabled until staging, PBX integration, concurrency and emergency-call handling are proven.**
+**Live call charging remains opt-in and must not be enabled until staging and emergency-call checks are complete.**

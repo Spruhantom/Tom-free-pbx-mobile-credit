@@ -4,44 +4,49 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 
 ## Product decisions
 
-- GBP, stored as integer pence.
-- PAYG: prepaid credit and manually recorded top-ups, approved by an administrator.
-- Contracts: monthly fixed-minute bundles or unlimited packages restricted to explicitly listed destination classes.
-- Payments: manual collection only in this milestone. No card details or payment gateway credentials are stored.
-- Monthly invoices are drafted, issued with an administrator-selected tax rate, then marked paid against a manual reference.
-- Existing package terms are preserved by immutable plan versions; revisions create new drafts.
+- GBP is stored as integer pence.
+- PAYG uses prepaid credit and manual top-ups approved by an administrator.
+- Contracts support monthly fixed-minute bundles and destination-scoped unlimited packages.
+- Payment collection is manual. No card details or payment gateway credentials are stored.
+- Invoices are drafted, issued with an administrator-selected tax rate and marked paid against a manual reference.
+- Published plan terms are immutable; revisions create new draft versions.
 
-## Implemented in v0.2 development branch
+## Customer portal
 
-- FreePBX 17 BMO controller using the FreePBX PDO database connection.
-- Customer creation with contact/company/billing address and initial extension assignment.
-- Extension assignment to existing accounts.
-- PAYG balance adjustments with mandatory reason, transaction lock, ledger entry and audit record.
-- Manual payment submission, pending queue, approval/rejection, and atomic balance/ledger/audit posting.
-- Monthly package creation for fixed-minute bundles and destination-scoped unlimited plans.
-- Package revisions create new draft versions rather than editing published versions in place.
-- Contract subscriptions with start/end dates, calendar-month renewal dates, cancellation and manual renewal preparation.
-- Subscription invoices with draft -> issued -> paid states, administrator-selected tax rate, manual payment reference and printable invoice view.
-- Customer statements combine PAYG ledger activity with contract invoice charges and payments.
-- CSRF token checks on administrative POST actions and output escaping in the administration views.
-- PHP syntax and unit-test GitHub Actions workflow.
+- After installing the module and completing its database migration, the portal entry point is /admin/modules/tomfreepbxmobilecredit/portal.php on a typical FreePBX web root.
+- Publish the portal only over HTTPS. Use the FreePBX web server's TLS configuration and your normal firewall/access controls.
+- In the administration page, use Customer portal login to create one account login. The email must match the billing contact; passwords must be at least 12 characters. Share the initial password securely.
+- Customers can view their balance, call history, invoices, statements, subscriptions and top-up request status.
+- Invoice and statement downloads are PDF. PAYG top-up requests remain pending until an administrator verifies payment and approves them; requests never credit balances automatically.
+- Portal sessions use random tokens stored as hashes, 12-hour expiry, secure/HttpOnly/SameSite cookies and per-email/per-IP login throttling.
 
-## Install / test status
+## Billing reminders
 
-The module targets FreePBX 17 and PHP 8.2+. The code has been committed to the development branch and CI is being used for PHP syntax and standalone unit checks. A clean FreePBX 17 staging installation, browser workflow test, permission/CSRF review and MariaDB integration test are still required before calling this release deployable.
+- The daily worker is bin/tomfmc-daily.php. Configure PHP mail delivery before scheduling it.
+- Copy contrib/tomfmc-billing.cron.example to /etc/cron.d/tomfmc-billing, replace the example sender address and verify delivery. The example runs daily at 08:00.
+- Renewal notices are sent 7 days before, 1 day before and on the renewal date. Overdue reminders repeat weekly.
+- Reminders do not collect payment or automatically suspend telephone service.
 
-## Important billing boundaries
+## Asterisk call authorisation and PAYG rating
 
-- This milestone does not authorise calls, modify Asterisk dialplans, rate live CDRs or deduct call charges.
-- PAYG top-ups and administrator adjustments affect balances; pending payments never credit balances.
-- Manual top-ups and PAYG balance adjustments are restricted to PAYG accounts.
-- Contract renewals are prepared by an administrator and remain pending payment; there is no automatic collection.
-- Unlimited packages only include the destination classes explicitly configured by the administrator.
-- Invoice tax/VAT treatment must be configured correctly for the operator's circumstances. The module does not determine VAT registration or legal tax treatment.
-- Customer/admin screens are for authenticated FreePBX administrators with access to this module. Restrict module permissions to trusted billing staff.
+- Configure destination-prefix tariffs in the Call tariffs administration tab. Longest-prefix matching is used.
+- Each call reservation snapshots the rate, connection fee and billing increment, so later tariff edits do not change an active call's charge.
+- PAYG authorisation reserves the maximum charge before allowing a call, then refunds unused reservation and records the final charge at settlement.
+- Contract minute bundles reserve from one shared included-minute pool for the subscription period. Unlimited packages are restricted to configured destination classes. Calls are denied if a minute bundle cannot reserve the requested maximum duration; overage charging is not implemented.
+- The local AGI adapter is agi/tomfmc-agi-v2.php. Copy it into Asterisk's AGI directory, set ownership and permissions for the Asterisk user, and set TOMFMC_MODULE_PATH if the module is not at /var/www/html/admin/modules/tomfreepbxmobilecredit.
+- contrib/extensions_custom-tomfmc-example-v2.conf is an integration example only. Replace trunk names and adapt it to a custom outbound route after reviewing your FreePBX dialplan. Keep 999/112 on a dedicated emergency route. Do not edit generated FreePBX dialplan files.
+- The adapter fails closed for paid calls when billing is unavailable. The example applies an absolute call timeout and settles on hangup. Do not enable the route until it has been tested on a staging PBX.
 
-## Standalone tests
+## Administration and security
 
-`php tests/run.php`
+- FreePBX BMO administration for customers, extensions, PAYG balances, payments, plans, subscriptions, invoices, statements and destination tariffs.
+- CSRF-protected admin actions, escaped output and auditable balance/payment operations.
+- Restrict module ACL to trusted billing administrators. Configure the correct tax/VAT rate for your business; the module does not determine tax status.
+- Run php tests/run.php and check GitHub Actions. A real FreePBX 17 / Asterisk / MariaDB staging test remains mandatory before production use.
 
-See `docs/ROADMAP.md` for remaining work.
+## Important limitations
+
+- Payment collection and subscription renewal preparation remain manual.
+- Emergency calls must remain on a separately configured emergency route and must not depend on billing database availability.
+- Stale call reservation reconciliation, tariff effective dates and contract overage policy remain future work.
+- Live call charging is opt-in and is not production-ready until staging, concurrency, failover and emergency-call tests are complete.
