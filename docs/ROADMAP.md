@@ -51,3 +51,15 @@
 - [ ] Tariff effective dates
 
 **Live call charging remains opt-in and must not be enabled until staging and emergency-call checks are complete.**
+
+
+## v0.5.0 - SumUp customer online top-ups
+
+- [x] SumUp Hosted Checkout creation for authenticated PAYG customers
+- [x] Server-side checkout retrieval and verification of merchant, reference, amount, currency and PAID state
+- [x] Idempotent payment fulfilment and transactional single-use voucher issuance
+- [x] Encrypted voucher PIN retrieval in the authenticated customer portal
+- [x] SumUp payment order schema migration and configuration documentation
+- [ ] SumUp sandbox end-to-end acceptance tests (success, failure, expiry, duplicate/delayed webhook, mismatches and retry)
+- [ ] Live merchant onboarding and production credential deployment
+- [ ] Customer email receipt/delivery and operational payment reconciliation
