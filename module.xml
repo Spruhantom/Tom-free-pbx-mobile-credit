@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module>
+  <rawname>tomfreepbxmobilecredit</rawname>
+  <repo>standard</repo>
+  <name>Tom FreePBX Mobile Credit</name>
+  <version>0.1.0</version>
+  <publisher>TomOS / Toms Tech Support</publisher>
+  <license>GPLv3+</license>
+  <licenselink>https://www.gnu.org/licenses/gpl-3.0.txt</licenselink>
+  <type>setup</type>
+  <category>Admin</category>
+  <description>Prepaid PAYG credit and monthly contract billing foundation for FreePBX.</description>
+  <menuitems>
+    <tomfreepbxmobilecredit>Mobile Credit</tomfreepbxmobilecredit>
+  </menuitems>
+  <supported>
+    <version>17.0</version>
+  </supported>
+  <depends>
+    <phpversion>8.2.0</phpversion>
+  </depends>
+  <changelog>
+    *0.1.0* Initial account, plan, manual payment and ledger foundation. Live call charging is not enabled.
+  </changelog>
+</module>
