@@ -164,12 +164,31 @@ final class InvoiceService
         }
 
         $ledger = $this->pdo->prepare(
-            'SELECT created_at AS entry_date, entry_type, description, amount_pence, balance_after_pence
-               FROM tomfmc_ledger
-              WHERE account_id = :account AND created_at >= :start AND created_at < DATE_ADD(:end, INTERVAL 1 DAY)
-              ORDER BY created_at, id'
+            "SELECT entry_date, entry_type, description, amount_pence, balance_after_pence FROM (
+                SELECT created_at AS entry_date, entry_type, description, amount_pence, balance_after_pence
+                  FROM tomfmc_ledger
+                 WHERE account_id = :ledger_account AND created_at >= :ledger_start AND created_at < DATE_ADD(:ledger_end, INTERVAL 1 DAY)
+                UNION ALL
+                SELECT issued_at AS entry_date, 'invoice_charge' AS entry_type,
+                       CONCAT('Invoice ', invoice_number) AS description,
+                       -total_pence AS amount_pence, NULL AS balance_after_pence
+                  FROM tomfmc_invoices
+                 WHERE account_id = :charge_account AND status IN ('issued','paid')
+                   AND issued_at >= :charge_start AND issued_at < DATE_ADD(:charge_end, INTERVAL 1 DAY)
+                UNION ALL
+                SELECT paid_at AS entry_date, 'invoice_payment' AS entry_type,
+                       CONCAT('Payment received for ', invoice_number) AS description,
+                       total_pence AS amount_pence, NULL AS balance_after_pence
+                  FROM tomfmc_invoices
+                 WHERE account_id = :paid_account AND status = 'paid'
+                   AND paid_at >= :paid_start AND paid_at < DATE_ADD(:paid_end, INTERVAL 1 DAY)
+            ) statement_rows ORDER BY entry_date"
         );
-        $ledger->execute([':account' => $accountId, ':start' => $from . ' 00:00:00', ':end' => $to . ' 00:00:00']);
+        $ledger->execute([
+            ':ledger_account' => $accountId, ':ledger_start' => $from . ' 00:00:00', ':ledger_end' => $to . ' 00:00:00',
+            ':charge_account' => $accountId, ':charge_start' => $from . ' 00:00:00', ':charge_end' => $to . ' 00:00:00',
+            ':paid_account' => $accountId, ':paid_start' => $from . ' 00:00:00', ':paid_end' => $to . ' 00:00:00',
+        ]);
         return $ledger->fetchAll(PDO::FETCH_ASSOC);
     }
 }
