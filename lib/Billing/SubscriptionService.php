@@ -27,11 +27,18 @@ final class SubscriptionService
                 throw new DomainException('An active contract account is required.');
             }
 
+            $existingSub = $this->pdo->prepare("SELECT id FROM tomfmc_subscriptions WHERE account_id = :account AND status IN ('active','pending_payment') FOR UPDATE");
+            $existingSub->execute([':account' => $accountId]);
+            if ($existingSub->fetch(PDO::FETCH_ASSOC)) {
+                throw new DomainException('This contract account already has an active or pending subscription.');
+            }
+
             $planQuery = $this->pdo->prepare("SELECT id FROM tomfmc_plans WHERE id = :id AND status = 'active'");
             $planQuery->execute([':id' => $planId]);
             if (!$planQuery->fetch(PDO::FETCH_ASSOC)) throw new DomainException('An active plan is required.');
 
-            $end = $start->modify('+1 month')->modify('-1 day');
+            $nextPeriodStart = $this->nextMonth($start);
+            $end = $nextPeriodStart->modify('-1 day');
             $insert = $this->pdo->prepare(
                 "INSERT INTO tomfmc_subscriptions
                     (account_id, plan_id, status, period_start, period_end, next_billing_date, created_at, updated_at)
@@ -39,7 +46,7 @@ final class SubscriptionService
             );
             $insert->execute([
                 ':account' => $accountId, ':plan' => $planId, ':start' => $start->format('Y-m-d'),
-                ':end' => $end->format('Y-m-d'), ':next' => $end->modify('+1 day')->format('Y-m-d'),
+                ':end' => $end->format('Y-m-d'), ':next' => $nextPeriodStart->format('Y-m-d'),
             ]);
             $id = (int)$this->pdo->lastInsertId();
             $this->audit($administratorId, 'subscription_created', $id, 'Plan ' . $planId . ' from ' . $startDate);
@@ -83,7 +90,7 @@ final class SubscriptionService
             );
             $update->execute([
                 ':start' => $nextStart->format('Y-m-d'), ':end' => $nextEnd->format('Y-m-d'),
-                ':next' => $nextEnd->modify('+1 day')->format('Y-m-d'), ':id' => $subscriptionId,
+                ':next' => $followingStart->format('Y-m-d'), ':id' => $subscriptionId,
             ]);
             $this->audit($administratorId, 'subscription_renewal_prepared', $subscriptionId, 'Awaiting manual monthly collection');
             $this->pdo->commit();
@@ -100,6 +107,17 @@ final class SubscriptionService
         $query->execute([':id' => $subscriptionId]);
         if ($query->rowCount() !== 1) throw new DomainException('Subscription cannot be cancelled in its current state.');
         $this->audit($administratorId, 'subscription_cancelled', $subscriptionId, 'Cancelled by administrator');
+    }
+
+    private function nextMonth(\\DateTimeImmutable $date): \\DateTimeImmutable
+    {
+        $firstNextMonth = $date->modify('first day of next month');
+        $day = min((int)$date->format('d'), (int)$firstNextMonth->format('t'));
+        return $firstNextMonth->setDate(
+            (int)$firstNextMonth->format('Y'),
+            (int)$firstNextMonth->format('m'),
+            $day
+        );
     }
 
     private function audit(string $actor, string $action, int $id, string $details): void
