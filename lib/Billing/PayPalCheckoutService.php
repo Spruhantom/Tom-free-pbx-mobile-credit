@@ -99,7 +99,13 @@ final class PayPalCheckoutService
         if (!$order) return false;
         if ($this->isAlreadyPaid((int)$order['id'])) return true;
 
-        $this->apiRequest('POST', '/v2/checkout/orders/' . rawurlencode($paypalOrderId) . '/capture', new \stdClass(), 'capture-' . $paypalOrderId);
+        $current = $this->apiRequest('GET', '/v2/checkout/orders/' . rawurlencode($paypalOrderId));
+        if (($current['status'] ?? '') === 'COMPLETED') {
+            return $this->verifyAndFulfilOrder($paypalOrderId);
+        }
+        if (($current['status'] ?? '') !== 'APPROVED') return false;
+        $this->apiRequest('POST', '/v2/checkout/orders/' . rawurlencode($paypalOrderId) . '/capture', new \\stdClass(), 'capture-' . $paypalOrderId);
+        return $this->verifyAndFulfilOrder($paypalOrderId);
         return $this->verifyAndFulfilOrder($paypalOrderId);
     }
 
