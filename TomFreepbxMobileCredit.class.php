@@ -212,6 +212,11 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
                     $this->flash('success', 'Subscription created and a draft invoice generated.');
                     break;
 
+                case 'generate_invoice':
+                    (new InvoiceService($this->db))->createForSubscription((int)($_POST['subscription_id'] ?? 0), $actor);
+                    $this->flash('success', 'Draft invoice generated for the pending subscription period.');
+                    break;
+
                 case 'renew_subscription':
                     $id = (int)($_POST['subscription_id'] ?? 0);
                     (new SubscriptionService($this->db))->prepareRenewal($id, $actor);
