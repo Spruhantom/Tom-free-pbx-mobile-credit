@@ -241,7 +241,7 @@ $statements = [
     "CREATE TABLE IF NOT EXISTS tomfmc_topup_attempts (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         account_id BIGINT UNSIGNED NOT NULL,
-        caller_hash CHAR(64) NOT NULL,
+        caller_hash CHAR(64) NULL,
         successful TINYINT(1) NOT NULL DEFAULT 0,
         created_at DATETIME NOT NULL,
         PRIMARY KEY (id),
