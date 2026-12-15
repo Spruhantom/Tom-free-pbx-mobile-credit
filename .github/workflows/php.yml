@@ -20,5 +20,7 @@ jobs:
       - name: PHP syntax checks
         run: |
           find . -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Shell installer syntax check
+        run: bash -n scripts/install-freepbx17.sh scripts/generate-payment-keys.sh
       - name: Billing unit checks
         run: php tests/run.php
