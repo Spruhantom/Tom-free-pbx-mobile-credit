@@ -75,7 +75,9 @@ final class TopUpVoucherService
             throw new DomainException('Invalid account or voucher PIN.');
         }
         $callerId = preg_replace('/[^0-9+]/', '', $callerId) ?? '';
-        if ($callerId === '') $callerId = 'unknown';
+        $hashKey = getenv('TOMFMC_IVR_HASH_KEY');
+        $callerHash = (is_string($hashKey) && strlen($hashKey) >= 32 && $callerId !== '')
+            ? hash_hmac('sha256', $callerId, $hashKey) : null;
 
         $this->pdo->beginTransaction();
         try {
@@ -95,7 +97,7 @@ final class TopUpVoucherService
 
             $attempt = $this->pdo->prepare("INSERT INTO tomfmc_topup_attempts (account_id, caller_hash, successful, created_at)
                 VALUES (:account, :caller, 0, UTC_TIMESTAMP())");
-            $attempt->execute([':account' => $accountId, ':caller' => hash('sha256', $callerId)]);
+            $attempt->execute([':account' => $accountId, ':caller' => $callerHash]);
             $attemptId = (int)$this->pdo->lastInsertId();
 
             $voucherQ = $this->pdo->prepare("SELECT id,amount_pence,pin_hash FROM tomfmc_topup_vouchers
@@ -120,7 +122,7 @@ final class TopUpVoucherService
             $consume = $this->pdo->prepare("UPDATE tomfmc_topup_vouchers
                 SET status='redeemed', redeemed_at=UTC_TIMESTAMP(), redeemed_caller_hash=:caller
                 WHERE id=:id AND status='issued'");
-            $consume->execute([':caller' => hash('sha256', $callerId), ':id' => $matched['id']]);
+            $consume->execute([':caller' => $callerHash, ':id' => $matched['id']]);
             if ($consume->rowCount() !== 1) throw new DomainException('Voucher could not be redeemed.');
 
             $update = $this->pdo->prepare("UPDATE tomfmc_accounts SET balance_pence=:balance, updated_at=UTC_TIMESTAMP() WHERE id=:id");
