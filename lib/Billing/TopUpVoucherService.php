@@ -34,6 +34,8 @@ final class TopUpVoucherService
             throw new DomainException('Voucher expiry must use UTC YYYY-MM-DD HH:MM:SS.');
         }
 
+        if ($expiresAt === null) $expiresAt = gmdate('Y-m-d H:i:s', time() + 90 * 86400);
+
         $pin = self::generatePin();
         $q = $this->pdo->prepare("SELECT id FROM tomfmc_accounts WHERE id=:id AND account_type='payg' AND status='active' FOR UPDATE");
         $this->pdo->beginTransaction();
