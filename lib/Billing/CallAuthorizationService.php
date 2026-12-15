@@ -167,15 +167,29 @@ final class CallAuthorizationService
                     balance_after_pence=:balance,description='Rated telephone call' WHERE idempotency_key=:key");
                 $ledgerUpdate->execute([':amount'=>-$actual,':balance'=>$balance,':key'=>'call_reserve:'.$uniqueId]);
                 if ($ledgerUpdate->rowCount()!==1) throw new DomainException('Call reservation ledger entry could not be finalised.');
-            } elseif ($r['billing_type']==='contract' && $r['reserved_seconds']>0) {
+            } elseif (in_array($r['billing_type'],['contract','contract_overage'],true) && $r['reserved_seconds']>0) {
                 $usageLock=$this->pdo->prepare("SELECT id FROM tomfmc_allowance_usage
                     WHERE subscription_id=:sub AND destination_class='all_included' AND period_start=:start AND period_end=:end FOR UPDATE");
                 $usageLock->execute([':sub'=>$r['subscription_id'],':start'=>$r['allowance_period_start'],':end'=>$r['allowance_period_end']]);
                 if (!$usageLock->fetchColumn()) throw new DomainException('Reserved contract allowance could not be reconciled.');
                 $up=$this->pdo->prepare("UPDATE tomfmc_allowance_usage SET used_seconds=GREATEST(0,used_seconds-:reserved+:actual)
                     WHERE subscription_id=:sub AND destination_class='all_included' AND period_start=:start AND period_end=:end");
-                $up->execute([':reserved'=>(int)$r['reserved_seconds'],':actual'=>$seconds,':sub'=>$r['subscription_id'],
+                $includedActual=min($seconds,(int)$r['reserved_seconds']);
+                $up->execute([':reserved'=>(int)$r['reserved_seconds'],':actual'=>$includedActual,':sub'=>$r['subscription_id'],
                     ':start'=>$r['allowance_period_start'],':end'=>$r['allowance_period_end']]);
+            }
+            if ($r['billing_type']==='contract_overage') {
+                $overageSeconds=max(0,$seconds-(int)$r['reserved_seconds']);
+                $actual=$overageSeconds>0 ? CallRating::chargePence(
+                    $overageSeconds,(int)$r['rate_pence_per_minute'],(int)$r['connection_fee_pence'],(int)$r['billing_increment_seconds']
+                ) : 0;
+                $actual=min($actual,(int)$r['overage_reserved_pence']);
+                $overageUpdate=$this->pdo->prepare("UPDATE tomfmc_overage_usage
+                    SET reserved_pence=GREATEST(0,reserved_pence-:reserved),charged_pence=charged_pence+:actual
+                    WHERE subscription_id=:sub AND period_start=:start AND period_end=:end");
+                $overageUpdate->execute([':reserved'=>(int)$r['overage_reserved_pence'],':actual'=>$actual,
+                    ':sub'=>$r['subscription_id'],':start'=>$r['allowance_period_start'],':end'=>$r['allowance_period_end']]);
+                if ($overageUpdate->rowCount()!==1) throw new DomainException('Contract overage reservation could not be settled.');
             }
 
             $usage=$this->pdo->prepare("INSERT INTO tomfmc_call_usage
