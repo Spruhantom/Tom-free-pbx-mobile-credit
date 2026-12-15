@@ -1,0 +1,12 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Billing/Money.php';
+require_once __DIR__ . '/Billing/PlanValidator.php';
+require_once __DIR__ . '/Billing/ManualPaymentPolicy.php';
+require_once __DIR__ . '/Billing/ManualPaymentService.php';
+require_once __DIR__ . '/Billing/CustomerService.php';
+require_once __DIR__ . '/Billing/AccountService.php';
+require_once __DIR__ . '/Billing/PlanService.php';
+require_once __DIR__ . '/Billing/SubscriptionService.php';
+require_once __DIR__ . '/Billing/InvoiceService.php';
