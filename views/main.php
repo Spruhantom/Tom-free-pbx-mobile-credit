@@ -236,22 +236,32 @@ foreach ($data['customers'] as $customer) {
                     </tbody></table>
                 </div>
             </div>
+            <hr>
+            <h3>Create completed-period overage invoice</h3>
+            <p class="help-block">Creates a draft invoice from settled rated overage calls. The period must be complete and no overage calls may remain unsettled. Review and issue it using the normal tax workflow.</p>
+            <form method="post" class="form-inline">
+                <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="create_overage_invoice">
+                <select class="form-control" name="subscription_id" required><?php foreach ($data['subscriptions'] as $sub): ?><option value="<?php echo (int)$sub['id']; ?>"><?php echo $e($sub['display_name'].' — '.$sub['plan_name'].' (#'.$sub['id'].')'); ?></option><?php endforeach; ?></select>
+                <input class="form-control" type="date" name="period_start" required>
+                <input class="form-control" type="date" name="period_end" required>
+                <button class="btn btn-primary" type="submit">Generate overage invoice</button>
+            </form>
         </section>
 
         <section class="tab-pane" id="invoices">
             <h3>Invoices</h3>
             <p class="help-block">New subscription invoices are created as drafts. Enter the correct applicable tax rate before issuing; obtain accounting advice for your VAT position.</p>
             <div class="table-responsive"><table class="table table-striped">
-                <thead><tr><th>Invoice</th><th>Customer</th><th>Period</th><th>Total</th><th>Status / actions</th></tr></thead><tbody>
+                <thead><tr><th>Invoice</th><th>Type</th><th>Customer</th><th>Period</th><th>Total</th><th>Status / actions</th></tr></thead><tbody>
                 <?php foreach ($data['invoices'] as $invoice): ?>
-                    <tr><td><?php echo $e($invoice['invoice_number']); ?></td><td><?php echo $e($invoice['display_name']); ?></td>
+                    <tr><td><?php echo $e($invoice['invoice_number']); ?></td><td><?php echo $e($invoice['invoice_type'] ?? 'subscription'); ?></td><td><?php echo $e($invoice['display_name']); ?></td>
                     <td><?php echo $e($invoice['period_start']); ?> to <?php echo $e($invoice['period_end']); ?></td>
                     <td><?php echo $money($invoice['total_pence']); ?></td><td><?php echo $e($invoice['status']); ?>
                     <?php if ($invoice['status'] === 'draft'): ?><form method="post" class="form-inline"><input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="issue_invoice"><input type="hidden" name="invoice_id" value="<?php echo (int)$invoice['id']; ?>"><input class="form-control input-sm" name="tax_rate" placeholder="Tax %" value="" required style="width:75px"><button class="btn btn-primary btn-xs">Issue</button></form><?php endif; ?>
                     <?php if (in_array($invoice['status'], ['issued','overdue'], true)): ?><form method="post" class="form-inline"><input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="mark_invoice_paid"><input type="hidden" name="invoice_id" value="<?php echo (int)$invoice['id']; ?>"><input class="form-control input-sm" name="reference" placeholder="Bank/cash reference" required><button class="btn btn-success btn-xs">Mark paid</button></form><?php endif; ?>
                     </td></tr>
                 <?php endforeach; ?>
-                <?php if (!$data['invoices']): ?><tr><td colspan="5">No invoices generated.</td></tr><?php endif; ?>
+                <?php if (!$data['invoices']): ?><tr><td colspan="6">No invoices generated.</td></tr><?php endif; ?>
                 </tbody>
             </table></div>
         </section>
