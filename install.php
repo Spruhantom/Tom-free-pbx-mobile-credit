@@ -247,7 +247,7 @@ if (!in_array('company_name', $customerColumns, true)) {
 if (!in_array('billing_address', $customerColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN billing_address TEXT NULL AFTER company_name");
 }
-$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\PDO::FETCH_COLUMN, 0);
 $reservationMigrations = [
     'billing_type' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN billing_type VARCHAR(20) NOT NULL DEFAULT 'payg' AFTER subscription_id",
     'rate_pence_per_minute' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN rate_pence_per_minute BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence",
