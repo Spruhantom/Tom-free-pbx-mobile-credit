@@ -72,4 +72,36 @@ $pdf = SimplePdf::render('Test invoice', ['Invoice #1', 'Total: GBP 12.34']);
 $assert(str_starts_with($pdf, '%PDF-1.4'), 'PDF header missing');
 $assert(str_ends_with($pdf, '%%EOF'), 'PDF trailer missing');
 
+
+/** Run a CLI command without a shell so argument handling is tested literally. */
+$runCli = static function (array $arguments): array {
+    $command = array_merge([PHP_BINARY, __DIR__ . '/../bin/tomfmc-reconcile.php'], $arguments);
+    $pipes = [];
+    $process = proc_open($command, [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ], $pipes);
+    if (!is_resource($process)) {
+        throw new RuntimeException('Unable to start reconciliation CLI smoke test.');
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    return ['exit' => proc_close($process), 'stdout' => $stdout, 'stderr' => $stderr];
+};
+
+$help = $runCli(['--help']);
+$assert($help['exit'] === 0, 'Reconciliation CLI help should exit successfully');
+$assert(str_contains($help['stdout'], 'Usage: php bin/tomfmc-reconcile.php'), 'Reconciliation CLI help text missing');
+$assert(str_contains($help['stdout'], 'Read-only report'), 'Reconciliation CLI must advertise read-only behaviour');
+
+foreach (['--limit=0', '--limit=1001', '--limit=not-a-number'] as $invalidLimit) {
+    $invalid = $runCli([$invalidLimit]);
+    $assert($invalid['exit'] === 64, 'Invalid reconciliation CLI limit must exit with usage status');
+    $assert(str_contains($invalid['stderr'], 'between 1 and 1000'), 'Invalid limit must explain the accepted range');
+}
+
 echo "OK: {$assertions} assertions passed\n";
