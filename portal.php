@@ -49,6 +49,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             header('Location: portal.php'); exit;
         }
         if (!$user) throw new \DomainException('Please sign in again.');
+        if ($action === 'sumup_checkout') {
+            $amount=\\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['sumup_amount'] ?? '0'));
+            $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
+            if ($baseUrl === '') throw new \\RuntimeException('Online checkout is not configured. Please contact the billing team.');
+            $checkoutUrl=$sumup->createForCustomer((int)$user['id'],$amount,$baseUrl);
+            header('Location: '.$checkoutUrl, true, 303); exit;
+        }
+        if ($action === 'reveal_sumup_pin') {
+            $pinData=$sumup->customerPin((int)$user['id'],(int)($_POST['order_id'] ?? 0));
+            if (!$pinData) throw new \\DomainException('That voucher is not available.');
+            $_SESSION['_revealed_sumup_pin']=['order_id'=>(int)$pinData['id'],'pin'=>(string)$pinData['pin']];
+            header('Location: portal.php', true, 303); exit;
+        }
         if ($action === 'topup') {
             $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['amount'] ?? '0'));
             $portal->submitTopupRequest((int)$user['id'],$amount,(string)($_POST['reference'] ?? ''),(string)($_POST['notes'] ?? ''));
@@ -82,6 +95,22 @@ if ($user && isset($_GET['statement_pdf'])) {
     } catch (\Throwable $ex) { http_response_code(400); exit('Statement unavailable.'); }
 }
 $data=$user ? $portal->dashboard((int)$user['id']) : null;
+$sumupOrders=[];
+$revealedSumupPin=null;
+if ($user) {
+    $ordersQ=$db->prepare("SELECT id,amount_pence,status,created_at,paid_at FROM tomfmc_sumup_orders WHERE account_id=:account ORDER BY id DESC LIMIT 20");
+    $ordersQ->execute([':account'=>(int)$data['account']['id']]);
+    $sumupOrders=$ordersQ->fetchAll(\\PDO::FETCH_ASSOC);
+    $flash=$_SESSION['_revealed_sumup_pin'] ?? null;
+    if (is_array($flash)) {
+        foreach ($sumupOrders as $order) {
+            if ((int)$order['id']===(int)($flash['order_id'] ?? 0) && $order['status']==='paid') {
+                $revealedSumupPin=(string)($flash['pin'] ?? '');
+                break;
+            }
+        }
+    }
+}
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Customer account · Tom FreePBX Mobile Credit</title>
@@ -102,7 +131,16 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <section class="panel"><form method="post" style="float:right"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><button name="action" value="logout">Sign out</button></form>
 <h2>Hello, <?php echo $escape($data['account']['display_name']); ?></h2><p class="muted">Account #<?php echo (int)$data['account']['id']; ?> · <?php echo $escape(strtoupper($data['account']['account_type'])); ?></p>
 <div class="grid"><div><small>Current balance</small><div class="balance"><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$data['account']['balance_pence'])); ?></div></div><div><small>Account status</small><div class="balance" style="font-size:22px"><?php echo $escape($data['account']['status']); ?></div></div></div></section>
-<?php if($data['account']['account_type']==='payg'): ?><section class="panel"><h2>Request a manual top-up</h2><p class="muted">Requests are checked by the billing team. Credit is added only after approval and confirmation of payment.</p>
+<?php if($data['account']['account_type']==='payg'): ?>
+<section class="panel"><h2>Buy telephone credit online</h2><p class="muted">Pay securely using SumUp Hosted Checkout. Your voucher PIN is issued after SumUp confirms payment.</p>
+<form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
+<label>Top-up amount (£)<br><input name="sumup_amount" type="number" min="1" max="500" step="0.01" value="10.00" required></label><br>
+<button name="action" value="sumup_checkout">Pay securely with SumUp</button></form></section>
+<?php if($revealedSumupPin !== null): ?><section class="panel"><h2>Your top-up voucher PIN</h2><p>Keep this 12-digit PIN safe. You can redeem it using the telephone top-up IVR.</p><p class="balance" style="letter-spacing:.12em"><?php echo $escape($revealedSumupPin); ?></p></section><?php endif; ?>
+<section class="panel"><h2>Online top-up purchases</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Voucher</th></tr></thead><tbody>
+<?php foreach($sumupOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\\TomFMC\\Billing\\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_sumup_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
+<?php if(!$sumupOrders): ?><tr><td colspan="4">No online purchases yet.</td></tr><?php endif; ?></tbody></table></section>
+<section class="panel"><h2>Request a manual top-up</h2><p class="muted">Requests are checked by the billing team. Credit is added only after approval and confirmation of payment.</p>
 <form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
 <label>Amount (£)<br><input name="amount" inputmode="decimal" placeholder="10.00" required></label><br>
 <label>Payment reference (optional)<br><input name="reference" maxlength="190"></label><br>
