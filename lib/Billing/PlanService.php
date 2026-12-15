@@ -61,6 +61,11 @@ final class PlanService
             $query->execute([':id' => $planId]);
             $current = $query->fetch(PDO::FETCH_ASSOC);
             if (!$current) throw new DomainException('Plan not found.');
+            $latestQuery = $this->pdo->prepare('SELECT id FROM tomfmc_plans WHERE plan_code = :code ORDER BY version DESC LIMIT 1 FOR UPDATE');
+            $latestQuery->execute([':code' => $current['plan_code']]);
+            if ((int)$latestQuery->fetchColumn() !== $planId) {
+                throw new DomainException('Only the latest package version can be revised.');
+            }
 
             $payload = [
                 'plan_type' => $changes['plan_type'] ?? $current['plan_type'],
