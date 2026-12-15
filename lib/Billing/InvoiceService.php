@@ -81,9 +81,9 @@ final class InvoiceService
      */
     public function createOverageInvoiceForPeriod(int $subscriptionId, string $periodStart, string $periodEnd, string $administratorId): int
     {
-        $start = \\DateTimeImmutable::createFromFormat('!Y-m-d', $periodStart);
-        $end = \\DateTimeImmutable::createFromFormat('!Y-m-d', $periodEnd);
-        if (!$start || !$end || $start > $end || $end >= new \\DateTimeImmutable('today', new \\DateTimeZone('UTC'))) {
+        $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $periodStart);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $periodEnd);
+        if (!$start || !$end || $start > $end || $end >= new \DateTimeImmutable('today', new \DateTimeZone('UTC'))) {
             throw new DomainException('Overage invoices can only be created for a completed subscription period.');
         }
 
