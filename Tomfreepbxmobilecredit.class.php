@@ -35,7 +35,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
 
     public function install() {}
     public function uninstall() {}
-    public function backup() { return ['schema_version' => 4]; }
+    public function backup() { return ['schema_version' => 5]; }
     public function restore($backup) {}
 
     public static function myConfigPageInits()
@@ -56,13 +56,13 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
     {
         $customers = $this->db->query(
             "SELECT c.id AS customer_id, c.display_name, c.email, c.company_name,
-                    a.id AS account_id, a.account_type, a.balance_pence, a.status,
+                    a.id AS account_id, a.account_type, a.balance_pence, a.overage_limit_pence, a.status,
                     EXISTS (SELECT 1 FROM tomfmc_portal_users pu WHERE pu.account_id=a.id AND pu.status='active') AS portal_enabled,
                     GROUP_CONCAT(e.extension ORDER BY e.extension SEPARATOR ', ') AS extensions
                FROM tomfmc_customers c
                JOIN tomfmc_accounts a ON a.customer_id = c.id
                LEFT JOIN tomfmc_extensions e ON e.account_id = a.id
-              GROUP BY c.id, c.display_name, c.email, c.company_name, a.id, a.account_type, a.balance_pence, a.status
+              GROUP BY c.id, c.display_name, c.email, c.company_name, a.id, a.account_type, a.balance_pence, a.overage_limit_pence, a.status
               ORDER BY c.display_name"
         )->fetchAll(PDO::FETCH_ASSOC);
 
@@ -177,6 +177,25 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
                 case 'reject_payment':
                     (new ManualPaymentService($this->db))->reject((int)($_POST['payment_id'] ?? 0), $actor, (string)($_POST['reason'] ?? ''));
                     $this->flash('success', 'Payment rejected.');
+                    break;
+
+
+                case 'set_overage_limit':
+                    (new CallAuthorizationService($this->db))->setOverageLimit(
+                        (int)($_POST['account_id'] ?? 0),
+                        Money::poundsToPence((string)($_POST['overage_limit'] ?? '0')),
+                        $actor
+                    );
+                    $this->flash('success', 'Monthly contract overage spending limit updated. £0.00 disables overage.');
+                    break;
+
+                case 'issue_topup_voucher':
+                    $pin = (new TopUpVoucherService($this->db))->issue(
+                        (int)($_POST['account_id'] ?? 0),
+                        Money::poundsToPence((string)($_POST['voucher_amount'] ?? '0')),
+                        $actor
+                    );
+                    $this->flash('success', 'Voucher issued. Display this PIN once and deliver it securely: '.$pin);
                     break;
 
                 case 'save_rate':
