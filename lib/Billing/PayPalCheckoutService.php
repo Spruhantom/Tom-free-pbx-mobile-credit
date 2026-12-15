@@ -141,12 +141,11 @@ final class PayPalCheckoutService
         $capture = $purchase['payments']['captures'][0] ?? null;
         $expectedMerchant = trim((string)getenv('TOMFMC_PAYPAL_MERCHANT_ID'));
         $expectedPence = (int)$order['amount_pence'];
-        $actualPence = isset($capture['amount']['value'])
-            ? Money::poundsToPence((string)$capture['amount']['value']) : -1;
+        $actualPence = $this->safePence($capture['amount']['value'] ?? null);
         if (($remote['status'] ?? '') !== 'COMPLETED'
             || ($purchase['custom_id'] ?? '') !== $order['checkout_reference']
             || ($purchase['amount']['currency_code'] ?? '') !== 'GBP'
-            || Money::poundsToPence((string)($purchase['amount']['value'] ?? '-1')) !== $expectedPence
+            || $this->safePence($purchase['amount']['value'] ?? null) !== $expectedPence
             || ($capture['status'] ?? '') !== 'COMPLETED'
             || ($capture['amount']['currency_code'] ?? '') !== 'GBP'
             || $actualPence !== $expectedPence
@@ -219,6 +218,13 @@ final class PayPalCheckoutService
         $row['pin'] = $plain;
         unset($row['pin_ciphertext']);
         return $row;
+    }
+
+    private function safePence(mixed $value): int
+    {
+        if (!is_string($value) && !is_int($value) && !is_float($value)) return -1;
+        try { return Money::poundsToPence((string)$value); }
+        catch (\\InvalidArgumentException) { return -1; }
     }
 
     private function isAlreadyPaid(int $id): bool
