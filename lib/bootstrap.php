@@ -20,3 +20,4 @@ require_once __DIR__ . '/Billing/BillingOperationsService.php';
 
 require_once __DIR__ . '/Billing/TopUpVoucherService.php';
 require_once __DIR__ . '/Billing/SumUpCheckoutService.php';
+require_once __DIR__ . '/Billing/PayPalCheckoutService.php';
