@@ -21,6 +21,15 @@ $set = static function (string $name, string $value): void {
     fgets(STDIN);
 };
 
+
+$get = static function (string $name): string {
+    echo 'GET VARIABLE ' . $name . "\\n";
+    fflush(STDOUT);
+    $response = fgets(STDIN);
+    if (!is_string($response) || !preg_match('/^200 result=1 \\((.*)\\)\\s*$/', trim($response), $match)) return '';
+    return $match[1];
+};
+
 // Emergency calls bypass the billing database entirely.
 if ($command === 'authorize' && in_array((string)($args[3] ?? ''), ['999','112'], true)) {
     $set('TOMFMC_AUTHORIZED', '1');
@@ -52,9 +61,9 @@ try {
 
 
     if ($command === 'redeem') {
-        $accountId = (int)($args[2] ?? 0);
-        $pin = (string)($args[3] ?? '');
-        $caller = (string)($args[4] ?? '');
+        $accountId = (int)$get('TOMFMC_ACCOUNT');
+        $pin = $get('TOMFMC_PIN');
+        $caller = $get('CALLERID(num)');
         $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
         $set('TOMFMC_TOPUP_OK', '1');
         $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
