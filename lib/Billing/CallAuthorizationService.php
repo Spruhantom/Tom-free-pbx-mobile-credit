@@ -98,6 +98,9 @@ final class CallAuthorizationService
                         $overageRate=(int)($sub['overage_rate_pence_per_minute'] ?? 0);
                         $overageLimit=(int)$account['overage_limit_pence'];
                         if ($overageRate<1 || $overageLimit<1) throw new DomainException('Included minutes are insufficient and contract overage is not enabled for this account.');
+                        $rate['rate_pence_per_minute']=$overageRate;
+                        $rate['connection_fee_pence']=(int)$sub['connection_fee_pence'];
+                        $rate['billing_increment_seconds']=(int)$sub['billing_increment_seconds'];
                         $overageReservedPence=CallRating::chargePence($overageSeconds,$overageRate,(int)$sub['connection_fee_pence'],(int)$sub['billing_increment_seconds']);
                         $oq=$this->pdo->prepare("INSERT INTO tomfmc_overage_usage (subscription_id,period_start,period_end,reserved_pence,charged_pence) VALUES (:sub,:start,:end,0,0) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
                         $oq->execute([':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd]);
