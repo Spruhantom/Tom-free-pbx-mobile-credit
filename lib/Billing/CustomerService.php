@@ -58,7 +58,7 @@ final class CustomerService
         }
     }
 
-    public function assignExtension(int $accountId, string $extension): void
+    public function assignExtension(int $accountId, string $extension, string $administratorId): void
     {
         $items = $this->normaliseExtensions([$extension]);
         $this->pdo->beginTransaction();
@@ -69,7 +69,7 @@ final class CustomerService
                 throw new DomainException('Active billing account not found.');
             }
             $this->assignExtensions($accountId, $items);
-            $this->audit('freepbx-admin', 'extension_assigned', 'account', $accountId, 'Assigned extension ' . $items[0]);
+            $this->audit($administratorId, 'extension_assigned', 'account', $accountId, 'Assigned extension ' . $items[0]);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
