@@ -277,6 +277,24 @@ $statements = [
         KEY idx_tomfmc_sumup_account (account_id,created_at),
         KEY idx_tomfmc_sumup_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_paypal_orders (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        account_id BIGINT UNSIGNED NOT NULL,
+        checkout_reference VARCHAR(64) NOT NULL,
+        paypal_order_id VARCHAR(80) NULL,
+        amount_pence BIGINT UNSIGNED NOT NULL,
+        currency CHAR(3) NOT NULL DEFAULT 'GBP',
+        status VARCHAR(20) NOT NULL DEFAULT 'creating',
+        voucher_id BIGINT UNSIGNED NULL,
+        pin_ciphertext TEXT NULL,
+        paid_at DATETIME NULL,
+        created_at DATETIME NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_tomfmc_paypal_reference (checkout_reference),
+        UNIQUE KEY uq_tomfmc_paypal_order (paypal_order_id),
+        KEY idx_tomfmc_paypal_account (account_id,created_at),
+        KEY idx_tomfmc_paypal_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS tomfmc_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         administrator_id VARCHAR(190) NOT NULL,
@@ -334,7 +352,7 @@ $invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\PDO
 if (!in_array('invoice_type', $invoiceColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_invoices ADD COLUMN invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription' AFTER subscription_id");
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (7, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (8, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));

@@ -3,13 +3,13 @@
   <rawname>tomfreepbxmobilecredit</rawname>
   <repo>standard</repo>
   <name>Tom FreePBX Mobile Credit</name>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
   <publisher>TomOS / Toms Tech Support</publisher>
   <license>GPLv3+</license>
   <licenselink>https://www.gnu.org/licenses/gpl-3.0.txt</licenselink>
   <type>setup</type>
   <category>Admin</category>
-  <description>Prepaid PAYG credit, SumUp online top-ups, voucher redemption and monthly contract management for FreePBX.</description>
+  <description>Prepaid PAYG credit, SumUp and PayPal online top-ups, voucher redemption and monthly contract management for FreePBX.</description>
   <menuitems>
     <tomfreepbxmobilecredit>Mobile Credit</tomfreepbxmobilecredit>
   </menuitems>
@@ -20,6 +20,7 @@
     <phpversion>8.2.0</phpversion>
   </depends>
   <changelog>
+    *0.6.0* PayPal Orders v2 checkout, signed webhook verification and capture-verified voucher fulfilment alongside SumUp.
     *0.5.0* SumUp Hosted Checkout for customer PAYG top-ups, verified webhook fulfilment and encrypted voucher PIN retrieval.
     *0.4.0* Telephone top-up IVR with single-use PIN vouchers, contract overage rating with per-account monthly caps and completed-period overage draft invoices.
     *0.3.0* Customer portal, PDF invoices/statements, customer top-up requests, billing reminders and opt-in Asterisk call authorisation/settlement adapter.

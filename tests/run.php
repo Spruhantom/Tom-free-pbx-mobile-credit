@@ -8,6 +8,7 @@ require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 require_once __DIR__ . '/../lib/Billing/CallRating.php';
 require_once __DIR__ . '/../lib/Billing/TopUpVoucherService.php';
 require_once __DIR__ . '/../lib/Billing/SumUpCheckoutService.php';
+require_once __DIR__ . '/../lib/Billing/PayPalCheckoutService.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
@@ -16,6 +17,7 @@ use TomFMC\Billing\SimplePdf;
 use TomFMC\Billing\CallRating;
 use TomFMC\Billing\TopUpVoucherService;
 use TomFMC\Billing\SumUpCheckoutService;
+use TomFMC\Billing\PayPalCheckoutService;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
@@ -142,6 +144,16 @@ foreach ([0, 99, 50001] as $invalidOnlineTopup) {
     try { SumUpCheckoutService::validateAmountPence($invalidOnlineTopup); }
     catch (DomainException $exception) { $rejected = true; }
     $assert($rejected, 'SumUp top-up amount outside £1–£500 must be rejected');
+}
+
+$assert((new ReflectionMethod(PayPalCheckoutService::class, 'validateAmountPence'))->isStatic(), 'PayPal amount validation must be independently testable');
+PayPalCheckoutService::validateAmountPence(100);
+PayPalCheckoutService::validateAmountPence(50000);
+foreach ([0, 99, 50001] as $invalidPayPalTopup) {
+    $rejected = false;
+    try { PayPalCheckoutService::validateAmountPence($invalidPayPalTopup); }
+    catch (DomainException $exception) { $rejected = true; }
+    $assert($rejected, 'PayPal top-up amount outside £1–£500 must be rejected');
 }
 
 $pin = TopUpVoucherService::generatePin();

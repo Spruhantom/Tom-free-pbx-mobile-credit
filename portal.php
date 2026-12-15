@@ -22,6 +22,7 @@ $db = $freepbx->Database;
 $portal = new \TomFMC\Billing\CustomerPortalService($db);
 $documents = new \TomFMC\Billing\CustomerDocumentService($db);
 $sumup = new \TomFMC\Billing\SumUpCheckoutService($db);
+$paypal = new \TomFMC\Billing\PayPalCheckoutService($db);
 $escape = static fn($v) => htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $csrf = $_SESSION['_csrf'] ??= bin2hex(random_bytes(32));
 $token = (string)($_SESSION['_portal_token'] ?? '');
@@ -57,6 +58,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $checkoutUrl=$sumup->createForCustomer((int)$user['id'],$amount,$baseUrl);
             header('Location: '.$checkoutUrl, true, 303); exit;
         }
+        if ($action === 'paypal_checkout') {
+            $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['paypal_amount'] ?? '0'));
+            $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
+            if ($baseUrl === '') throw new \RuntimeException('Online checkout is not configured. Please contact the billing team.');
+            $approvalUrl=$paypal->createForCustomer((int)$user['id'],$amount,$baseUrl);
+            header('Location: '.$approvalUrl, true, 303); exit;
+        }
+        if ($action === 'reveal_paypal_pin') {
+            $pinData=$paypal->customerPin((int)$user['id'],(int)($_POST['paypal_order_row_id'] ?? 0));
+            if (!$pinData) throw new \DomainException('That voucher is not available.');
+            $_SESSION['_revealed_paypal_pin']=['order_id'=>(int)$pinData['id'],'pin'=>(string)$pinData['pin']];
+            header('Location: portal.php', true, 303); exit;
+        }
         if ($action === 'reveal_sumup_pin') {
             $pinData=$sumup->customerPin((int)$user['id'],(int)($_POST['order_id'] ?? 0));
             if (!$pinData) throw new \DomainException('That voucher is not available.');
@@ -70,6 +84,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
     } catch (\Throwable $ex) { $error=$ex->getMessage(); }
 }
+if ($user && isset($_GET['paypal_return'])) {
+    try {
+        $paypalOrderId=(string)($_GET['token'] ?? '');
+        if (!$paypal->captureForCustomer((int)$user['id'],$paypalOrderId)) {
+            throw new \DomainException('PayPal has not confirmed this payment. Your account has not been credited.');
+        }
+        $_SESSION['_paypal_flash']='PayPal payment confirmed. Your voucher is ready below.';
+    } catch (\Throwable $ex) {
+        $_SESSION['_paypal_flash_error']='PayPal payment could not yet be confirmed. If you were charged, contact the billing team with your PayPal transaction details.';
+    }
+    header('Location: portal.php', true, 303); exit;
+}
+if ($user && isset($_GET['paypal_cancel'])) {
+    $_SESSION['_paypal_flash']='PayPal checkout was cancelled. No voucher was issued.';
+    header('Location: portal.php', true, 303); exit;
+}
+if (isset($_SESSION['_paypal_flash'])) { $success=(string)$_SESSION['_paypal_flash']; unset($_SESSION['_paypal_flash']); }
+if (isset($_SESSION['_paypal_flash_error'])) { $error=(string)$_SESSION['_paypal_flash_error']; unset($_SESSION['_paypal_flash_error']); }
+
 if (!$user && $token !== '') { $portal->revokeSession($token); unset($_SESSION['_portal_token']); }
 
 if ($user && isset($_GET['invoice_pdf'])) {
@@ -98,6 +131,8 @@ if ($user && isset($_GET['statement_pdf'])) {
 $data=$user ? $portal->dashboard((int)$user['id']) : null;
 $sumupOrders=[];
 $revealedSumupPin=null;
+$paypalOrders=[];
+$revealedPaypalPin=null;
 if ($user) {
     $ordersQ=$db->prepare("SELECT id,amount_pence,status,created_at,paid_at FROM tomfmc_sumup_orders WHERE account_id=:account ORDER BY id DESC LIMIT 20");
     $ordersQ->execute([':account'=>(int)$data['account']['id']]);
@@ -107,6 +142,18 @@ if ($user) {
         foreach ($sumupOrders as $order) {
             if ((int)$order['id']===(int)($flash['order_id'] ?? 0) && $order['status']==='paid') {
                 $revealedSumupPin=(string)($flash['pin'] ?? '');
+                break;
+            }
+        }
+    }
+    $paypalQ=$db->prepare("SELECT id,amount_pence,status,created_at,paid_at FROM tomfmc_paypal_orders WHERE account_id=:account ORDER BY id DESC LIMIT 20");
+    $paypalQ->execute([':account'=>(int)$data['account']['id']]);
+    $paypalOrders=$paypalQ->fetchAll(\PDO::FETCH_ASSOC);
+    $paypalFlash=$_SESSION['_revealed_paypal_pin'] ?? null;
+    if (is_array($paypalFlash)) {
+        foreach ($paypalOrders as $order) {
+            if ((int)$order['id']===(int)($paypalFlash['order_id'] ?? 0) && $order['status']==='paid') {
+                $revealedPaypalPin=(string)($paypalFlash['pin'] ?? '');
                 break;
             }
         }
@@ -138,6 +185,14 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <label>Top-up amount (£)<br><input name="sumup_amount" type="number" min="1" max="500" step="0.01" value="10.00" required></label><br>
 <button name="action" value="sumup_checkout">Pay securely with SumUp</button></form></section>
 <?php if($revealedSumupPin !== null): ?><section class="panel"><h2>Your top-up voucher PIN</h2><p>Keep this 12-digit PIN safe. You can redeem it using the telephone top-up IVR.</p><p class="balance" style="letter-spacing:.12em"><?php echo $escape($revealedSumupPin); ?></p></section><?php endif; ?>
+<section class="panel"><h2>Pay with PayPal</h2><p class="muted">PayPal Checkout is available alongside SumUp. Your voucher PIN is issued only after the payment has been captured and verified by the server.</p>
+<form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>">
+<label>Top-up amount (£)<br><input name="paypal_amount" type="number" min="1" max="500" step="0.01" value="10.00" required></label><br>
+<button name="action" value="paypal_checkout">Continue to PayPal</button></form></section>
+<?php if($revealedPaypalPin !== null): ?><section class="panel"><h2>Your PayPal top-up voucher PIN</h2><p>Keep this 12-digit PIN safe. You can redeem it using the telephone top-up IVR.</p><p class="balance" style="letter-spacing:.12em"><?php echo $escape($revealedPaypalPin); ?></p></section><?php endif; ?>
+<section class="panel"><h2>PayPal purchases</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Voucher</th></tr></thead><tbody>
+<?php foreach($paypalOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="paypal_order_row_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_paypal_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
+<?php if(!$paypalOrders): ?><tr><td colspan="4">No PayPal purchases yet.</td></tr><?php endif; ?></tbody></table></section>
 <section class="panel"><h2>Online top-up purchases</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Voucher</th></tr></thead><tbody>
 <?php foreach($sumupOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_sumup_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
 <?php if(!$sumupOrders): ?><tr><td colspan="4">No online purchases yet.</td></tr><?php endif; ?></tbody></table></section>

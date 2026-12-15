@@ -63,3 +63,15 @@
 - [ ] SumUp sandbox end-to-end acceptance tests (success, failure, expiry, duplicate/delayed webhook, mismatches and retry)
 - [ ] Live merchant onboarding and production credential deployment
 - [ ] Customer email receipt/delivery and operational payment reconciliation
+
+
+## v0.6.0 - PayPal customer online top-ups
+
+- [x] PayPal Orders v2 order creation for authenticated PAYG customers
+- [x] Server-side capture on customer return and verified PayPal webhook handling
+- [x] PayPal order retrieval and merchant, reference, GBP amount and completed-capture checks
+- [x] Idempotent voucher fulfilment and encrypted PIN retrieval in the customer portal
+- [x] PayPal order schema migration, configuration documentation and amount validation tests
+- [ ] PayPal sandbox end-to-end acceptance tests (approval, cancel, capture, webhook replay, delay, mismatch and retry)
+- [ ] Live PayPal app/webhook onboarding and production credential deployment
+- [ ] Payment reconciliation and refund/dispute handling policy
