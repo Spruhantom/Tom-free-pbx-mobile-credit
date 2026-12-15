@@ -2,6 +2,16 @@
 
 FreePBX 17 module for PAYG prepaid balances and manually collected monthly contracts.
 
+## Install or update on FreePBX 17
+
+For an existing FreePBX 17 host, the supported one-line installer is:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Spruhantom/Tom-free-pbx-mobile-credit/main/scripts/install-freepbx17.sh | sudo bash
+```
+
+Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensions, asks for confirmation, backs up the current module files, installs/upgrades the module through `fwconsole` as the `asterisk` user, fixes ownership and reloads FreePBX. Take a full FreePBX backup first. This installs the module only; it does not install FreePBX/Asterisk, configure payment credentials, or enable live call charging. See [docs/INSTALL-FREEPBX17.md](docs/INSTALL-FREEPBX17.md) for requirements, options and recovery guidance.
+
 ## Product decisions
 
 - GBP is stored as integer pence.
