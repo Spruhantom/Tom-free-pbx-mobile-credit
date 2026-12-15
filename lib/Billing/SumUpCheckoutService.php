@@ -17,11 +17,16 @@ final class SumUpCheckoutService
 {
     public function __construct(private readonly PDO $pdo) {}
 
-    public function createForCustomer(int $userId, int $amountPence, string $portalBaseUrl): string
+    public static function validateAmountPence(int $amountPence): void
     {
         if ($amountPence < 100 || $amountPence > 50000) {
             throw new DomainException('Online top-ups must be between £1.00 and £500.00.');
         }
+    }
+
+    public function createForCustomer(int $userId, int $amountPence, string $portalBaseUrl): string
+    {
+        self::validateAmountPence($amountPence);
         $apiKey = trim((string)getenv('TOMFMC_SUMUP_API_KEY'));
         $merchant = trim((string)getenv('TOMFMC_SUMUP_MERCHANT_CODE'));
         if ($apiKey === '' || $merchant === '') {
