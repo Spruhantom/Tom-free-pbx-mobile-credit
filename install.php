@@ -304,6 +304,13 @@ $reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->
 if (!in_array('overage_reserved_pence', $reservationColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_call_reservations ADD COLUMN overage_reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence");
 }
+$topupAttemptColumns = $db->query("SHOW COLUMNS FROM tomfmc_topup_attempts")->fetchAll(\PDO::FETCH_ASSOC);
+foreach ($topupAttemptColumns as $column) {
+    if ($column['Field'] === 'caller_hash' && strtoupper((string)$column['Null']) !== 'YES') {
+        $db->exec("ALTER TABLE tomfmc_topup_attempts MODIFY caller_hash CHAR(64) NULL");
+        break;
+    }
+}
 $invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('invoice_type', $invoiceColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_invoices ADD COLUMN invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription' AFTER subscription_id");
