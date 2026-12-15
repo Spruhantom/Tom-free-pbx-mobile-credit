@@ -42,7 +42,7 @@ final class CallAuthorizationService
             $duplicate->execute([':uid'=>$uniqueId]);
             if ($duplicate->fetchColumn()) throw new DomainException('Call identifier has already been used.');
 
-            $aq=$this->pdo->prepare("SELECT a.id,a.account_type,a.balance_pence,a.status
+            $aq=$this->pdo->prepare("SELECT a.id,a.account_type,a.balance_pence,a.status,a.overage_limit_pence
                 FROM tomfmc_extensions e JOIN tomfmc_accounts a ON a.id=e.account_id
                 WHERE e.extension=:extension FOR UPDATE");
             $aq->execute([':extension'=>$extension]);
@@ -56,7 +56,7 @@ final class CallAuthorizationService
             $rate=$rq->fetch(PDO::FETCH_ASSOC);
             if (!$rate) throw new DomainException('No active tariff exists for this destination.');
 
-            $subscriptionId=null; $reservedPence=0; $reservedSeconds=0; $periodStart=null; $periodEnd=null;
+            $subscriptionId=null; $reservedPence=0; $reservedSeconds=0; $overageReservedPence=0; $billingType=(string)$account['account_type']; $periodStart=null; $periodEnd=null;
             if ($account['account_type']==='payg') {
                 $reservedPence=CallRating::chargePence($maxDurationSeconds,(int)$rate['rate_pence_per_minute'],
                     (int)$rate['connection_fee_pence'],(int)$rate['billing_increment_seconds']);
@@ -66,7 +66,7 @@ final class CallAuthorizationService
                 $u->execute([':balance'=>$balance,':id'=>$account['id']]);
                 $this->ledger((int)$account['id'],-$reservedPence,$balance,'call_reserve',$uniqueId,'Reserved maximum call charge');
             } elseif ($account['account_type']==='contract') {
-                $sq=$this->pdo->prepare("SELECT s.id,s.period_start,s.period_end,p.plan_type,p.included_minutes,p.included_destinations
+                $sq=$this->pdo->prepare("SELECT s.id,s.period_start,s.period_end,p.plan_type,p.included_minutes,p.included_destinations, p.overage_rate_pence_per_minute,p.billing_increment_seconds,p.connection_fee_pence
                     FROM tomfmc_subscriptions s JOIN tomfmc_plans p ON p.id=s.plan_id
                     WHERE s.account_id=:account AND s.status='active' AND s.period_start<=CURDATE() AND s.period_end>=CURDATE()
                     ORDER BY s.id DESC LIMIT 1 FOR UPDATE");
@@ -83,14 +83,32 @@ final class CallAuthorizationService
                     $uq->execute([':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd]);
                     $usage=$uq->fetch(PDO::FETCH_ASSOC);
                     $used=(int)($usage['used_seconds'] ?? 0);
-                    if ($used+$reservedSeconds>(int)$sub['included_minutes']*60) throw new DomainException('Insufficient included minutes for the configured maximum call duration.');
-                    if ($usage) {
+                    $remaining=max(0,(int)$sub['included_minutes']*60-$used);
+                    $reservedSeconds=min($maxDurationSeconds,$remaining);
+                    if ($usage && $reservedSeconds>0) {
                         $up=$this->pdo->prepare('UPDATE tomfmc_allowance_usage SET used_seconds=used_seconds+:seconds WHERE id=:id');
                         $up->execute([':seconds'=>$reservedSeconds,':id'=>$usage['id']]);
-                    } else {
+                    } elseif ($reservedSeconds>0) {
                         $up=$this->pdo->prepare("INSERT INTO tomfmc_allowance_usage (subscription_id,destination_class,period_start,period_end,used_seconds)
                             VALUES (:sub,'all_included',:start,:end,:seconds)");
                         $up->execute([':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd,':seconds'=>$reservedSeconds]);
+                    }
+                    $overageSeconds=$maxDurationSeconds-$reservedSeconds;
+                    if ($overageSeconds>0) {
+                        $overageRate=(int)($sub['overage_rate_pence_per_minute'] ?? 0);
+                        $overageLimit=(int)$account['overage_limit_pence'];
+                        if ($overageRate<1 || $overageLimit<1) throw new DomainException('Included minutes are insufficient and contract overage is not enabled for this account.');
+                        $overageReservedPence=CallRating::chargePence($overageSeconds,$overageRate,(int)$sub['connection_fee_pence'],(int)$sub['billing_increment_seconds']);
+                        $oq=$this->pdo->prepare("INSERT INTO tomfmc_overage_usage (subscription_id,period_start,period_end,reserved_pence,charged_pence) VALUES (:sub,:start,:end,0,0) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
+                        $oq->execute([':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd]);
+                        $lock=$this->pdo->prepare("SELECT reserved_pence,charged_pence FROM tomfmc_overage_usage WHERE subscription_id=:sub AND period_start=:start AND period_end=:end FOR UPDATE");
+                        $lock->execute([':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd]);
+                        $overage=$lock->fetch(PDO::FETCH_ASSOC);
+                        if ((int)$overage['reserved_pence']+(int)$overage['charged_pence']+$overageReservedPence>$overageLimit) throw new DomainException('Contract overage spending limit would be exceeded.');
+                        $reserve=$this->pdo->prepare("UPDATE tomfmc_overage_usage SET reserved_pence=reserved_pence+:amount WHERE subscription_id=:sub AND period_start=:start AND period_end=:end");
+                        $reserve->execute([':amount'=>$overageReservedPence,':sub'=>$subscriptionId,':start'=>$periodStart,':end'=>$periodEnd]);
+                        $reservedPence=$overageReservedPence;
+                        $billingType='contract_overage';
                     }
                 } elseif ($sub['plan_type']!=='unlimited') {
                     throw new DomainException('Unsupported contract package type.');
@@ -101,21 +119,21 @@ final class CallAuthorizationService
 
             $insert=$this->pdo->prepare("INSERT INTO tomfmc_call_reservations
                 (uniqueid,account_id,subscription_id,billing_type,source_extension,destination,destination_class,
-                 max_duration_seconds,reserved_seconds,reserved_pence,rate_pence_per_minute,connection_fee_pence,
+                 max_duration_seconds,reserved_seconds,reserved_pence,overage_reserved_pence,rate_pence_per_minute,connection_fee_pence,
                  billing_increment_seconds,allowance_period_start,allowance_period_end,state,expires_at,created_at)
-                VALUES (:uid,:account,:sub,:billing,:extension,:destination,:class,:max,:seconds,:pence,:rate,:fee,:increment,:period_start,:period_end,
+                VALUES (:uid,:account,:sub,:billing,:extension,:destination,:class,:max,:seconds,:pence,:overage_pence,:rate,:fee,:increment,:period_start,:period_end,
                 'authorised',DATE_ADD(UTC_TIMESTAMP(),INTERVAL :ttl SECOND),UTC_TIMESTAMP())");
             $insert->execute([
-                ':uid'=>$uniqueId,':account'=>(int)$account['id'],':sub'=>$subscriptionId,':billing'=>$account['account_type'],
+                ':uid'=>$uniqueId,':account'=>(int)$account['id'],':sub'=>$subscriptionId,':billing'=>$billingType,
                 ':extension'=>$extension,':destination'=>$destination,':class'=>$rate['destination_class'],
-                ':max'=>$maxDurationSeconds,':seconds'=>$reservedSeconds,':pence'=>$reservedPence,
+                ':max'=>$maxDurationSeconds,':seconds'=>$reservedSeconds,':pence'=>$reservedPence,':overage_pence'=>$overageReservedPence,
                 ':rate'=>(int)$rate['rate_pence_per_minute'],':fee'=>(int)$rate['connection_fee_pence'],
                 ':increment'=>(int)$rate['billing_increment_seconds'],':period_start'=>$periodStart,':period_end'=>$periodEnd,
                 ':ttl'=>$maxDurationSeconds+600
             ]);
             $this->pdo->commit();
             return ['authorised'=>true,'uniqueid'=>$uniqueId,'max_duration_seconds'=>$maxDurationSeconds,
-                'billing_type'=>$account['account_type'],'reserved_pence'=>$reservedPence,'destination_class'=>$rate['destination_class']];
+                'billing_type'=>$billingType,'reserved_pence'=>$reservedPence,'overage_reserved_pence'=>$overageReservedPence,'destination_class'=>$rate['destination_class']];
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $exception;
