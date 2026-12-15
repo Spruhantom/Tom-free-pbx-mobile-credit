@@ -7,6 +7,7 @@ require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
 require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 require_once __DIR__ . '/../lib/Billing/CallRating.php';
 require_once __DIR__ . '/../lib/Billing/TopUpVoucherService.php';
+require_once __DIR__ . '/../lib/Billing/SumUpCheckoutService.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
@@ -131,6 +132,16 @@ foreach (['--limit=0', '--limit=1001', '--limit=not-a-number'] as $invalidLimit)
     $assert(str_contains($invalid['stderr'], 'between 1 and 1000'), 'Invalid limit must explain the accepted range');
 }
 
+
+$assert((new ReflectionMethod(SumUpCheckoutService::class, 'validateAmountPence'))->isStatic(), 'SumUp amount validation must be independently testable');
+SumUpCheckoutService::validateAmountPence(100);
+SumUpCheckoutService::validateAmountPence(50000);
+foreach ([0, 99, 50001] as $invalidOnlineTopup) {
+    $rejected = false;
+    try { SumUpCheckoutService::validateAmountPence($invalidOnlineTopup); }
+    catch (DomainException $exception) { $rejected = true; }
+    $assert($rejected, 'SumUp top-up amount outside £1–£500 must be rejected');
+}
 
 $pin = TopUpVoucherService::generatePin();
 $assert((bool)preg_match('/^\\d{12}$/', $pin), 'Top-up PIN must contain exactly 12 digits');
