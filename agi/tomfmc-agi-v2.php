@@ -50,6 +50,17 @@ try {
         exit(0);
     }
 
+
+    if ($command === 'redeem') {
+        $accountId = (int)($args[2] ?? 0);
+        $pin = (string)($args[3] ?? '');
+        $caller = (string)($args[4] ?? '');
+        $amount = (new \\TomFMC\\Billing\\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
+        $set('TOMFMC_TOPUP_OK', '1');
+        $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
+        exit(0);
+    }
+
     if ($command === 'settle') {
         $uniqueId = (string)($args[2] ?? ($env['agi_uniqueid'] ?? ''));
         $seconds = max(0, (int)($args[3] ?? 0));
@@ -65,6 +76,8 @@ try {
     if ($command === 'authorize') {
         $set('TOMFMC_AUTHORIZED', '0');
         $set('TOMFMC_DENIAL_REASON', 'Billing authorisation unavailable');
+    } elseif ($command === 'redeem') {
+        $set('TOMFMC_TOPUP_OK', '0');
     } else {
         $set('TOMFMC_SETTLED', '0');
     }
