@@ -224,7 +224,7 @@ final class PayPalCheckoutService
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) return -1;
         try { return Money::poundsToPence((string)$value); }
-        catch (\\InvalidArgumentException) { return -1; }
+        catch (\InvalidArgumentException) { return -1; }
     }
 
     private function isAlreadyPaid(int $id): bool
