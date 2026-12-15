@@ -55,7 +55,7 @@ try {
         $accountId = (int)($args[2] ?? 0);
         $pin = (string)($args[3] ?? '');
         $caller = (string)($args[4] ?? '');
-        $amount = (new \\TomFMC\\Billing\\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
+        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
         $set('TOMFMC_TOPUP_OK', '1');
         $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
         exit(0);
