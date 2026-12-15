@@ -6,6 +6,7 @@ require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
 require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
 require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 require_once __DIR__ . '/../lib/Billing/CallRating.php';
+require_once __DIR__ . '/../lib/Billing/TopUpVoucherService.php';
 
 use TomFMC\Billing\Money;
 use TomFMC\Billing\PlanValidator;
@@ -103,5 +104,10 @@ foreach (['--limit=0', '--limit=1001', '--limit=not-a-number'] as $invalidLimit)
     $assert($invalid['exit'] === 64, 'Invalid reconciliation CLI limit must exit with usage status');
     $assert(str_contains($invalid['stderr'], 'between 1 and 1000'), 'Invalid limit must explain the accepted range');
 }
+
+
+$pin = TopUpVoucherService::generatePin();
+$assert((bool)preg_match('/^\\d{12}$/', $pin), 'Top-up PIN must contain exactly 12 digits');
+$assert(TopUpVoucherService::generatePin() !== TopUpVoucherService::generatePin(), 'Top-up PIN generator should produce independent values');
 
 echo "OK: {$assertions} assertions passed\n";
