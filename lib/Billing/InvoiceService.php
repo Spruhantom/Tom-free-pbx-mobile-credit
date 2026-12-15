@@ -106,11 +106,11 @@ final class InvoiceService
             $query = $this->pdo->prepare("SELECT id, status FROM tomfmc_invoices WHERE id = :id FOR UPDATE");
             $query->execute([':id' => $invoiceId]);
             $invoice = $query->fetch(PDO::FETCH_ASSOC);
-            if (!$invoice || $invoice['status'] !== 'issued') throw new DomainException('Only issued invoices can be marked paid.');
+            if (!$invoice || !in_array($invoice['status'], ['issued','overdue'], true)) throw new DomainException('Only issued or overdue invoices can be marked paid.');
 
             $update = $this->pdo->prepare(
                 "UPDATE tomfmc_invoices SET status = 'paid', paid_at = UTC_TIMESTAMP(),
-                        payment_reference = :reference WHERE id = :id AND status = 'issued'"
+                        payment_reference = :reference WHERE id = :id AND status IN ('issued','overdue')"
             );
             $update->execute([':reference' => $reference, ':id' => $invoiceId]);
             if ($update->rowCount() !== 1) throw new DomainException('Invoice payment status changed concurrently.');

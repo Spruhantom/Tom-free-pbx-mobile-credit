@@ -48,7 +48,7 @@ final class BillingOperationsService
     private function sendOnce(string $key,int $accountId,?int $invoiceId,string $type,string $email,string $subject,string $body,string $from): bool
     {
         if (!filter_var($email,FILTER_VALIDATE_EMAIL)) return false;
-        $lockName='tomfmc-reminder-'.hash('sha256',$key);
+        $lockName='tfmc-'.substr(hash('sha256',$key),0,59);
         $lock=$this->pdo->prepare('SELECT GET_LOCK(:lock_name,0)');
         $lock->execute([':lock_name'=>$lockName]);
         if ((int)$lock->fetchColumn()!==1) return false;
