@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+#
+# Generate a private environment-file template for Tom FreePBX Mobile Credit.
+# Provider credentials are deliberately left blank; obtain them from each
+# provider's dashboard. This script never prints the generated encryption key.
+#
+set -Eeuo pipefail
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tomfmc"
+OUTPUT="${1:-$CONFIG_DIR/payments.env}"
+OUTPUT_DIR="$(dirname -- "$OUTPUT")"
+
+command -v openssl >/dev/null 2>&1 || {
+    printf '%s\\n' "ERROR: OpenSSL is required to generate a secure key." >&2
+    exit 1
+}
+
+if [[ -e "$OUTPUT" || -L "$OUTPUT" ]]; then
+    printf 'ERROR: Refusing to overwrite existing file: %s\\n' "$OUTPUT" >&2
+    printf '%s\\n' "Choose another path or back up the existing file first." >&2
+    exit 1
+fi
+
+mkdir -p -- "$OUTPUT_DIR"
+chmod 700 "$OUTPUT_DIR"
+umask 077
+
+TEMP_FILE="$(mktemp "${OUTPUT}.tmp.XXXXXXXX")"
+cleanup() {
+    [[ -z "${TEMP_FILE:-}" ]] || rm -f -- "$TEMP_FILE"
+}
+trap cleanup EXIT
+
+VOUCHER_KEY="$(openssl rand -base64 32)"
+
+cat > "$TEMP_FILE" <<EOF
+# Tom FreePBX Mobile Credit payment configuration
+# Keep private. Never commit this file to Git.
+
+# Shared voucher PIN encryption key (generated locally; keep stable forever)
+TOMFMC_VOUCHER_ENCRYPTION_KEY=$VOUCHER_KEY
+
+# SumUp - obtain private API key and merchant code from SumUp Dashboard
+TOMFMC_SUMUP_API_KEY=
+TOMFMC_SUMUP_MERCHANT_CODE=
+# Public merchant key for Apple Pay / Google Pay (sup_pk_...)
+TOMFMC_SUMUP_PUBLIC_KEY=
+
+# PayPal - obtain values from PayPal Developer Dashboard
+TOMFMC_PAYPAL_CLIENT_ID=
+TOMFMC_PAYPAL_CLIENT_SECRET=
+TOMFMC_PAYPAL_MERCHANT_ID=
+TOMFMC_PAYPAL_WEBHOOK_ID=
+TOMFMC_PAYPAL_ENV=sandbox
+
+# Full HTTPS URL of the installed customer portal module directory
+TOMFMC_PORTAL_BASE_URL=
+EOF
+
+chmod 600 "$TEMP_FILE"
+mv -- "$TEMP_FILE" "$OUTPUT"
+TEMP_FILE=""
+
+printf 'Created private payment configuration: %s\\n' "$OUTPUT"
+printf '%s\\n' "File permissions set to 600; parent directory permissions set to 700."
+printf '%s\\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache to load them."
+printf '%s\\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers."
