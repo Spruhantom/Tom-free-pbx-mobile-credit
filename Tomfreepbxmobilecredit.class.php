@@ -36,7 +36,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
 
     public function install() {}
     public function uninstall() {}
-    public function backup() { return ['schema_version' => 5]; }
+    public function backup() { return ['schema_version' => 6]; }
     public function restore($backup) {}
 
     public static function myConfigPageInits()
