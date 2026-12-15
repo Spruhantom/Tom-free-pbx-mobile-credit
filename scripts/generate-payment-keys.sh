@@ -10,13 +10,13 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tomfmc"
 OUTPUT="${1:-$CONFIG_DIR/payments.env}"
 
 command -v openssl >/dev/null 2>&1 || {
-    printf '%s\\n' "ERROR: OpenSSL is required to generate a secure key." >&2
+    printf '%s\n' "ERROR: OpenSSL is required to generate a secure key." >&2
     exit 1
 }
 
 if [[ -e "$OUTPUT" || -L "$OUTPUT" ]]; then
-    printf 'ERROR: Refusing to overwrite existing file: %s\\n' "$OUTPUT" >&2
-    printf '%s\\n' "Choose another path or back up the existing file first." >&2
+    printf 'ERROR: Refusing to overwrite existing file: %s\n' "$OUTPUT" >&2
+    printf '%s\n' "Choose another path or back up the existing file first." >&2
     exit 1
 fi
 
@@ -61,10 +61,11 @@ TOMFMC_PORTAL_BASE_URL=
 EOF
 
 chmod 600 "$TEMP_FILE"
-mv -- "$TEMP_FILE" "$OUTPUT"
+ln -- "$TEMP_FILE" "$OUTPUT"
+rm -f -- "$TEMP_FILE"
 TEMP_FILE=""
 
-printf 'Created private payment configuration: %s\\n' "$OUTPUT"
-printf '%s\\n' "File permissions set to 600; parent directory permissions set to 700."
-printf '%s\\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache to load them."
-printf '%s\\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers."
+printf 'Created private payment configuration: %s\n' "$OUTPUT"
+printf '%s\n' "Generated file permissions are set to 600."
+printf '%s\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache to load them."
+printf '%s\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers."
