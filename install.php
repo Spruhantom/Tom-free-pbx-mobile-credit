@@ -200,7 +200,7 @@ foreach ($statements as $statement) {
 }
 
 // Upgrade older v0.1 installations without dropping customer billing data.
-$customerColumns = $db->query("SHOW COLUMNS FROM tomfmc_customers")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$customerColumns = $db->query("SHOW COLUMNS FROM tomfmc_customers")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('company_name', $customerColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN company_name VARCHAR(190) NULL AFTER email");
 }
