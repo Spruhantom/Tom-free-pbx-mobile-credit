@@ -13,6 +13,7 @@ use TomFMC\Billing\PlanValidator;
 use TomFMC\Billing\ManualPaymentPolicy;
 use TomFMC\Billing\SimplePdf;
 use TomFMC\Billing\CallRating;
+use TomFMC\Billing\TopUpVoucherService;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
