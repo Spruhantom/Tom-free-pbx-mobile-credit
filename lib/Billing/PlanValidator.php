@@ -52,12 +52,28 @@ final class PlanValidator
             $minutes = null;
         }
 
+        $overageRate = $plan['overage_rate_pence_per_minute'] ?? null;
+        if ($overageRate !== null && $overageRate !== '') {
+            $overageRate = filter_var($overageRate, FILTER_VALIDATE_INT);
+            if ($overageRate === false || $overageRate < 0 || $overageRate > 100000) {
+                throw new InvalidArgumentException('Overage rate must be between 0 and 100000 pence per minute.');
+            }
+        } else {
+            $overageRate = null;
+        }
+        $connectionFee = filter_var($plan['connection_fee_pence'] ?? 0, FILTER_VALIDATE_INT);
+        if ($connectionFee === false || $connectionFee < 0 || $connectionFee > 100000) {
+            throw new InvalidArgumentException('Connection fee must be between 0 and 100000 pence.');
+        }
+
         return [
             'plan_type' => $type,
             'price_pence' => $price,
             'billing_increment_seconds' => $increment,
             'included_minutes' => $minutes,
             'included_destinations' => array_values(array_unique($destinations)),
+            'overage_rate_pence_per_minute' => $overageRate,
+            'connection_fee_pence' => $connectionFee,
         ];
     }
 }
