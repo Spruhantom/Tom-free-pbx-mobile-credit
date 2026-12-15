@@ -3,7 +3,7 @@ if (!defined('FREEPBX_IS_AUTH')) {
     die('No direct script access allowed');
 }
 $freepbx = \FreePBX::create();
-$controller = new \FreePBX\modules\TomFreepbxMobileCredit($freepbx);
+$controller = new \FreePBX\modules\Tomfreepbxmobilecredit($freepbx);
 $data = $controller->getPageData();
 $csrf = $controller->csrfToken();
 $flash = $controller->getFlash();
