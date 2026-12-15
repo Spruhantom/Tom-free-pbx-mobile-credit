@@ -7,7 +7,7 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - GBP is stored as integer pence.
 - PAYG uses prepaid credit and manual top-ups approved by an administrator.
 - Contracts support monthly fixed-minute bundles and destination-scoped unlimited packages.
-- SumUp Hosted Checkout can collect customer PAYG top-ups online; card details are handled by SumUp and never stored by this module.
+- SumUp Hosted Checkout and PayPal Checkout can collect customer PAYG top-ups online; payment credentials and card details are handled by the payment providers and never stored by this module.
 - Manual top-up requests remain available as an administrator-approved fallback.
 - Invoices are drafted, issued with an administrator-selected tax rate and marked paid against a manual reference.
 - Published plan terms are immutable; revisions create new draft versions.
@@ -40,6 +40,17 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - SumUp Hosted Checkout sessions are time-limited. Customers can retry an expired or failed order by starting a new checkout. Manual top-up requests remain available.
 - Requires PHP cURL and Sodium extensions, outbound HTTPS access to `api.sumup.com`, HTTPS on the customer portal, and the new schema migration (version 7).
 - Do not enable live payments until sandbox tests cover successful, declined, expired, mismatched-amount, wrong-currency, duplicate-webhook, delayed-webhook and database-failure cases.
+
+## PayPal online top-ups
+
+- Customer portal PAYG users can also choose PayPal Checkout for £1.00–£500.00 top-ups. PayPal handles the payer approval page; the module never collects card or PayPal passwords.
+- Configure `TOMFMC_PAYPAL_CLIENT_ID`, `TOMFMC_PAYPAL_CLIENT_SECRET`, `TOMFMC_PAYPAL_MERCHANT_ID`, `TOMFMC_PAYPAL_WEBHOOK_ID` and `TOMFMC_PAYPAL_ENV` in the PHP-FPM/Apache environment. Set the environment to `sandbox` for testing and `live` only after acceptance testing.
+- The PayPal app's webhook listener must be configured as `https://your-pbx.example.com/admin/modules/tomfreepbxmobilecredit/paypal-webhook.php` and subscribe to `PAYMENT.CAPTURE.COMPLETED`. Copy its webhook ID into `TOMFMC_PAYPAL_WEBHOOK_ID`.
+- The PayPal merchant ID in `TOMFMC_PAYPAL_MERCHANT_ID` is checked against the payee returned by PayPal. Use the merchant ID belonging to the same account as the REST app credentials.
+- The module creates Orders v2 orders with GBP amounts and a unique internal reference. On customer return, the server captures the order. Independently, PayPal webhook signatures are verified through PayPal's verification API; then the module retrieves the order and checks COMPLETED status, merchant ID, custom reference, exact GBP amount and completed capture before issuing a voucher.
+- A browser redirect, webhook payload or customer-supplied order ID alone can never issue credit. Voucher issuance is transactional and idempotent. The PIN is hashed for IVR redemption and encrypted at rest for authenticated portal retrieval, using the same `TOMFMC_VOUCHER_ENCRYPTION_KEY` as SumUp.
+- PayPal orders use the sandbox API unless `TOMFMC_PAYPAL_ENV=live` is explicitly configured. Requires PHP cURL and Sodium extensions and outbound HTTPS access to the selected PayPal API host.
+- Keep SumUp and PayPal credentials separate. Configure each provider's own sandbox app/merchant and webhook endpoint. Test approved, cancelled, declined, duplicate webhook, delayed webhook, wrong merchant, wrong currency, amount mismatch, capture retry and database failure before enabling live payments.
 
 ## Telephone top-up IVR and voucher PINs
 
