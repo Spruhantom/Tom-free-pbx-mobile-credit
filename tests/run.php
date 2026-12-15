@@ -34,6 +34,31 @@ $bundle = PlanValidator::validate([
 ]);
 $assert($bundle['included_minutes'] === 500, 'Minute allowance validation failed');
 
+$overagePlan = PlanValidator::validate([
+    'plan_type' => 'minute_bundle',
+    'price_pence' => 1999,
+    'included_minutes' => 500,
+    'included_destinations' => ['uk_landline'],
+    'overage_rate_pence_per_minute' => 12,
+    'connection_fee_pence' => 3,
+]);
+$assert($overagePlan['overage_rate_pence_per_minute'] === 12, 'Contract overage rate validation failed');
+$assert($overagePlan['connection_fee_pence'] === 3, 'Contract overage connection fee validation failed');
+
+$overageRejected = false;
+try {
+    PlanValidator::validate([
+        'plan_type' => 'minute_bundle',
+        'price_pence' => 1999,
+        'included_minutes' => 500,
+        'included_destinations' => ['uk_landline'],
+        'overage_rate_pence_per_minute' => 100001,
+    ]);
+} catch (InvalidArgumentException $exception) {
+    $overageRejected = true;
+}
+$assert($overageRejected, 'Unreasonably high contract overage rate must be rejected');
+
 $unlimited = PlanValidator::validate([
     'plan_type' => 'unlimited',
     'price_pence' => 2999,
