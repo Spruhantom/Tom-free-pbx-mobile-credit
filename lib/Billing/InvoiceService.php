@@ -37,7 +37,7 @@ final class InvoiceService
                     (invoice_number, account_id, subscription_id, period_start, period_end,
                      subtotal_pence, tax_pence, total_pence, status, issued_at, due_at, created_at)
                  VALUES (:number, :account, :subscription, :start, :end, :subtotal, 0, :total,
-                         'issued', UTC_TIMESTAMP(), :due, UTC_TIMESTAMP())"
+                         'draft', NULL, :due, UTC_TIMESTAMP())"
             );
             $insert->execute([
                 ':number' => $number, ':account' => $row['account_id'], ':subscription' => $subscriptionId,
@@ -69,6 +69,30 @@ final class InvoiceService
         }
     }
 
+    public function issue(int $invoiceId, int $taxRateBasisPoints, string $administratorId): void
+    {
+        if ($taxRateBasisPoints < 0 || $taxRateBasisPoints > 10000) {
+            throw new DomainException('Tax rate must be between 0 and 100 percent.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare("SELECT subtotal_pence, status FROM tomfmc_invoices WHERE id = :id FOR UPDATE");
+            $query->execute([':id' => $invoiceId]);
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$invoice || $invoice['status'] !== 'draft') throw new DomainException('Only draft invoices can be issued.');
+            $subtotal = (int)$invoice['subtotal_pence'];
+            $tax = intdiv(($subtotal * $taxRateBasisPoints) + 5000, 10000);
+            $update = $this->pdo->prepare("UPDATE tomfmc_invoices SET tax_rate_basis_points = :rate, tax_pence = :tax, total_pence = :total, status = 'issued', issued_at = UTC_TIMESTAMP() WHERE id = :id AND status = 'draft'");
+            $update->execute([':rate' => $taxRateBasisPoints, ':tax' => $tax, ':total' => $subtotal + $tax, ':id' => $invoiceId]);
+            if ($update->rowCount() !== 1) throw new DomainException('Invoice changed while issuing.');
+            $this->audit($administratorId, 'invoice_issued', $invoiceId, 'Tax rate ' . $taxRateBasisPoints . ' basis points');
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
+    }
+
     public function markPaidManually(int $invoiceId, string $reference, string $administratorId): void
     {
         if (trim($reference) === '') throw new DomainException('Record the manual payment reference.');
@@ -86,6 +110,9 @@ final class InvoiceService
             $update->execute([':reference' => $reference, ':id' => $invoiceId]);
             if ($update->rowCount() !== 1) throw new DomainException('Invoice payment status changed concurrently.');
 
+            $activate = $this->pdo->prepare("UPDATE tomfmc_subscriptions SET status = 'active', updated_at = UTC_TIMESTAMP() WHERE id = (SELECT subscription_id FROM tomfmc_invoices WHERE id = :id) AND status = 'pending_payment'");
+            $activate->execute([':id' => $invoiceId]);
+
             $audit = $this->pdo->prepare(
                 "INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
                  VALUES (:actor, 'invoice_marked_paid', 'invoice', :id, :details, UTC_TIMESTAMP())"
@@ -96,6 +123,12 @@ final class InvoiceService
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $exception;
         }
+    }
+
+    private function audit(string $actor, string $action, int $id, string $details): void
+    {
+        $q = $this->pdo->prepare('INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at) VALUES (:actor, :action, \'invoice\', :id, :details, UTC_TIMESTAMP())');
+        $q->execute([':actor' => $actor, ':action' => $action, ':id' => (string)$id, ':details' => $details]);
     }
 
     public function statement(int $accountId, string $from, string $to): array
