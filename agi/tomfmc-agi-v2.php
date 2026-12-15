@@ -21,6 +21,14 @@ $set = static function (string $name, string $value): void {
     fgets(STDIN);
 };
 
+// Emergency calls bypass the billing database entirely.
+if ($command === 'authorize' && in_array((string)($args[3] ?? ''), ['999','112'], true)) {
+    $set('TOMFMC_AUTHORIZED', '1');
+    $set('TOMFMC_EMERGENCY_BYPASS', '1');
+    $set('TOMFMC_MAX_DURATION', '0');
+    exit(0);
+}
+
 try {
     if (!is_file('/etc/freepbx.conf')) throw new RuntimeException('FreePBX bootstrap missing');
     require_once '/etc/freepbx.conf';
@@ -35,13 +43,7 @@ try {
         $destination = (string)($args[3] ?? '');
         $uniqueId = (string)($args[4] ?? ($env['agi_uniqueid'] ?? ''));
         $max = (int)($args[5] ?? 3600);
-        if (in_array($destination, ['999', '112'], true)) {
-            $set('TOMFMC_AUTHORIZED', '1');
-            $set('TOMFMC_EMERGENCY_BYPASS', '1');
-            $set('TOMFMC_MAX_DURATION', '0');
-            exit(0);
-        }
-        $result = $service->authorize($extension, $destination, $uniqueId, $max);
+                $result = $service->authorize($extension, $destination, $uniqueId, $max);
         $set('TOMFMC_AUTHORIZED', '1');
         $set('TOMFMC_EMERGENCY_BYPASS', '0');
         $set('TOMFMC_MAX_DURATION', (string)$result['max_duration_seconds']);

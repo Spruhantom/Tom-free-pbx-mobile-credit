@@ -18,6 +18,9 @@ final class CustomerPortalService
     public function createLogin(int $accountId, string $email, string $password, string $administratorId): int
     {
         $email = strtolower(trim($email));
+        $throttle = $this->pdo->prepare('SELECT COUNT(*) FROM tomfmc_portal_login_attempts WHERE successful=0 AND created_at >= DATE_SUB(UTC_TIMESTAMP(),INTERVAL 15 MINUTE) AND (email_hash=:email OR ip_hash=:ip)');
+        $throttle->execute([':email'=>hash('sha256',$email),':ip'=>hash('sha256',$ipAddress)]);
+        if ((int)$throttle->fetchColumn() >= 10) return null;
         if ($accountId < 1 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 12 || trim($administratorId) === '') {
             throw new DomainException('A valid account, email, administrator and password of at least 12 characters are required.');
         }
