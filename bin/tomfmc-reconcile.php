@@ -37,7 +37,7 @@ try {
         throw new RuntimeException('TomFMC module path is not configured.');
     }
 
-    $freepbx = \\FreePBX::create();
+    $freepbx = \FreePBX::create();
     $pdo = $freepbx->Database;
 
     $summary = $pdo->query(
