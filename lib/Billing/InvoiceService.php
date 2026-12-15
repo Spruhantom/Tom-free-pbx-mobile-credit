@@ -26,6 +26,11 @@ final class InvoiceService
             $query->execute([':id' => $subscriptionId]);
             $row = $query->fetch(PDO::FETCH_ASSOC);
             if (!$row) throw new DomainException('Subscription not found.');
+            $state = $this->pdo->prepare("SELECT status FROM tomfmc_subscriptions WHERE id = :id");
+            $state->execute([':id' => $subscriptionId]);
+            if ($state->fetchColumn() !== 'pending_payment') {
+                throw new DomainException('Invoices can only be generated for a subscription awaiting payment.');
+            }
 
             $existing = $this->pdo->prepare("SELECT id FROM tomfmc_invoices WHERE subscription_id = :id AND period_start = :start AND period_end = :end");
             $existing->execute([':id' => $subscriptionId, ':start' => $row['period_start'], ':end' => $row['period_end']]);
@@ -58,7 +63,7 @@ final class InvoiceService
 
             $audit = $this->pdo->prepare(
                 "INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
-                 VALUES (:actor, 'invoice_issued', 'invoice', :id, :details, UTC_TIMESTAMP())"
+                 VALUES (:actor, 'invoice_draft_created', 'invoice', :id, :details, UTC_TIMESTAMP())"
             );
             $audit->execute([':actor' => $administratorId, ':id' => (string)$invoiceId, ':details' => $number]);
             $this->pdo->commit();
@@ -129,6 +134,25 @@ final class InvoiceService
     {
         $q = $this->pdo->prepare('INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at) VALUES (:actor, :action, \'invoice\', :id, :details, UTC_TIMESTAMP())');
         $q->execute([':actor' => $actor, ':action' => $action, ':id' => (string)$id, ':details' => $details]);
+    }
+
+    public function getInvoice(int $invoiceId): ?array
+    {
+        $query = $this->pdo->prepare(
+            'SELECT i.*, c.display_name, c.company_name, c.email, c.billing_address
+               FROM tomfmc_invoices i
+               JOIN tomfmc_accounts a ON a.id = i.account_id
+               JOIN tomfmc_customers c ON c.id = a.customer_id
+              WHERE i.id = :id'
+        );
+        $query->execute([':id' => $invoiceId]);
+        $invoice = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$invoice) return null;
+
+        $lines = $this->pdo->prepare('SELECT description, quantity, unit_amount_pence, line_total_pence FROM tomfmc_invoice_lines WHERE invoice_id = :id ORDER BY id');
+        $lines->execute([':id' => $invoiceId]);
+        $invoice['lines'] = $lines->fetchAll(PDO::FETCH_ASSOC);
+        return $invoice;
     }
 
     public function statement(int $accountId, string $from, string $to): array
