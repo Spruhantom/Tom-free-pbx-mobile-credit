@@ -15,34 +15,41 @@ final class PlanService
     {
         $name = trim((string)($input['plan_name'] ?? ''));
         $code = strtolower(trim((string)($input['plan_code'] ?? '')));
-        if ($name === '' || mb_strlen($name) > 190 || !preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/', $code)) {
-            throw new DomainException('Plan name and a valid unique plan code are required.');
+        if ($name === '' || mb_strlen($name) > 190 || !preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/', $code) || trim($administratorId) === '') {
+            throw new DomainException('Plan name, administrator and a valid plan code are required.');
         }
         $validated = PlanValidator::validate($input);
         $destinations = json_encode($validated['included_destinations'], JSON_THROW_ON_ERROR);
 
-        $query = $this->pdo->prepare(
-            "INSERT INTO tomfmc_plans
-                (plan_code, plan_name, plan_type, version, price_pence, billing_interval,
-                 included_minutes, included_destinations, unlimited_destinations,
-                 overage_rate_pence_per_minute, billing_increment_seconds,
-                 connection_fee_pence, status, created_at, updated_at)
-             VALUES (:code, :name, :type, 1, :price, 'monthly', :minutes, :destinations,
-                     :unlimited, :overage, :increment, :connection_fee, 'draft',
-                     UTC_TIMESTAMP(), UTC_TIMESTAMP())"
-        );
-        $query->execute([
-            ':code' => $code, ':name' => $name, ':type' => $validated['plan_type'],
-            ':price' => $validated['price_pence'], ':minutes' => $validated['included_minutes'],
-            ':destinations' => $destinations,
-            ':unlimited' => $validated['plan_type'] === 'unlimited' ? $destinations : null,
-            ':overage' => isset($input['overage_rate_pence_per_minute']) ? max(0, (int)$input['overage_rate_pence_per_minute']) : null,
-            ':increment' => $validated['billing_increment_seconds'],
-            ':connection_fee' => max(0, (int)($input['connection_fee_pence'] ?? 0)),
-        ]);
-        $id = (int)$this->pdo->lastInsertId();
-        $this->audit($administratorId, 'plan_created', $id, $code . ' v1');
-        return $id;
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare(
+                "INSERT INTO tomfmc_plans
+                    (plan_code, plan_name, plan_type, version, price_pence, billing_interval,
+                     included_minutes, included_destinations, unlimited_destinations,
+                     overage_rate_pence_per_minute, billing_increment_seconds,
+                     connection_fee_pence, status, created_at, updated_at)
+                 VALUES (:code, :name, :type, 1, :price, 'monthly', :minutes, :destinations,
+                         :unlimited, :overage, :increment, :connection_fee, 'draft',
+                         UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $query->execute([
+                ':code' => $code, ':name' => $name, ':type' => $validated['plan_type'],
+                ':price' => $validated['price_pence'], ':minutes' => $validated['included_minutes'],
+                ':destinations' => $destinations,
+                ':unlimited' => $validated['plan_type'] === 'unlimited' ? $destinations : null,
+                ':overage' => isset($input['overage_rate_pence_per_minute']) ? max(0, (int)$input['overage_rate_pence_per_minute']) : null,
+                ':increment' => $validated['billing_increment_seconds'],
+                ':connection_fee' => max(0, (int)($input['connection_fee_pence'] ?? 0)),
+            ]);
+            $id = (int)$this->pdo->lastInsertId();
+            $this->audit($administratorId, 'plan_created', $id, $code . ' v1');
+            $this->pdo->commit();
+            return $id;
+        } catch (\\Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
     /** Create a new draft version; published plan versions are never edited in place. */
@@ -96,11 +103,30 @@ final class PlanService
 
     public function setStatus(int $planId, string $status, string $administratorId): void
     {
-        if (!in_array($status, ['active', 'retired'], true)) throw new DomainException('Invalid plan status.');
-        $query = $this->pdo->prepare('UPDATE tomfmc_plans SET status = :status, updated_at = UTC_TIMESTAMP() WHERE id = :id AND status IN (\'draft\', \'active\')');
-        $query->execute([':status' => $status, ':id' => $planId]);
-        if ($query->rowCount() !== 1) throw new DomainException('Plan could not be changed.');
-        $this->audit($administratorId, 'plan_status_changed', $planId, $status);
+        if (!in_array($status, ['active', 'retired'], true) || trim($administratorId) === '') {
+            throw new DomainException('Invalid plan status or administrator.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $lookup = $this->pdo->prepare('SELECT plan_code, status FROM tomfmc_plans WHERE id = :id FOR UPDATE');
+            $lookup->execute([':id' => $planId]);
+            $plan = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$plan || !in_array($plan['status'], ['draft', 'active'], true)) {
+                throw new DomainException('Plan could not be changed.');
+            }
+
+            if ($status === 'active') {
+                $retire = $this->pdo->prepare("UPDATE tomfmc_plans SET status = 'retired', updated_at = UTC_TIMESTAMP() WHERE plan_code = :code AND status = 'active' AND id <> :id");
+                $retire->execute([':code' => $plan['plan_code'], ':id' => $planId]);
+            }
+            $query = $this->pdo->prepare('UPDATE tomfmc_plans SET status = :status, updated_at = UTC_TIMESTAMP() WHERE id = :id');
+            $query->execute([':status' => $status, ':id' => $planId]);
+            $this->audit($administratorId, 'plan_status_changed', $planId, $status);
+            $this->pdo->commit();
+        } catch (\\Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
     private function audit(string $actor, string $action, int $id, string $details): void
