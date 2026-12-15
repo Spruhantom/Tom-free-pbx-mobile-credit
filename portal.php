@@ -21,6 +21,7 @@ $freepbx = \FreePBX::create();
 $db = $freepbx->Database;
 $portal = new \TomFMC\Billing\CustomerPortalService($db);
 $documents = new \TomFMC\Billing\CustomerDocumentService($db);
+$sumup = new \\TomFMC\\Billing\\SumUpCheckoutService($db);
 $escape = static fn($v) => htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $csrf = $_SESSION['_csrf'] ??= bin2hex(random_bytes(32));
 $token = (string)($_SESSION['_portal_token'] ?? '');
