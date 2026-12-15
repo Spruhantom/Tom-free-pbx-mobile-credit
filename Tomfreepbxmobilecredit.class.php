@@ -15,6 +15,7 @@ use TomFMC\Billing\SubscriptionService;
 use TomFMC\Billing\ManualPaymentService;
 use TomFMC\Billing\InvoiceService;
 use TomFMC\Billing\CustomerPortalService;
+use TomFMC\Billing\CallAuthorizationService;
 use Throwable;
 
 #[\AllowDynamicProperties]
@@ -34,7 +35,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
 
     public function install() {}
     public function uninstall() {}
-    public function backup() { return ['schema_version' => 2]; }
+    public function backup() { return ['schema_version' => 4]; }
     public function restore($backup) {}
 
     public static function myConfigPageInits()
@@ -65,6 +66,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
               ORDER BY c.display_name"
         )->fetchAll(PDO::FETCH_ASSOC);
 
+        $rates = $this->db->query("SELECT prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds,status FROM tomfmc_rates ORDER BY prefix")->fetchAll(PDO::FETCH_ASSOC);
         $plans = $this->db->query("SELECT * FROM tomfmc_plans WHERE status IN ('active','draft') ORDER BY plan_code, version DESC")->fetchAll(PDO::FETCH_ASSOC);
         $subscriptions = $this->db->query(
             "SELECT s.*, c.display_name, p.plan_name, p.plan_type, p.price_pence
@@ -102,7 +104,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
         if (!empty($_GET['invoice_view'])) {
             $invoiceDetail = (new InvoiceService($this->db))->getInvoice((int)$_GET['invoice_view']);
         }
-        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices', 'statement', 'invoiceDetail');
+        return compact('customers', 'plans', 'subscriptions', 'payments', 'invoices', 'statement', 'invoiceDetail', 'rates');
     }
 
     public function doConfigPageInit($page): void
@@ -175,6 +177,16 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
                 case 'reject_payment':
                     (new ManualPaymentService($this->db))->reject((int)($_POST['payment_id'] ?? 0), $actor, (string)($_POST['reason'] ?? ''));
                     $this->flash('success', 'Payment rejected.');
+                    break;
+
+                case 'save_rate':
+                    (new CallAuthorizationService($this->db))->saveRate(
+                        (string)($_POST['prefix'] ?? ''), (string)($_POST['destination_class'] ?? ''),
+                        Money::poundsToPence((string)($_POST['rate_per_minute'] ?? '0')),
+                        Money::poundsToPence((string)($_POST['connection_fee'] ?? '0')),
+                        (int)($_POST['billing_increment_seconds'] ?? 60), $actor
+                    );
+                    $this->flash('success', 'Destination tariff saved. Existing active calls retain their reserved tariff snapshot.');
                     break;
 
                 case 'create_plan':
