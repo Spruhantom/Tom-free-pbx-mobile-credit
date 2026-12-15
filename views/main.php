@@ -235,7 +235,7 @@ foreach ($data['customers'] as $customer) {
             <div class="table-responsive" style="margin-top:15px"><table class="table table-striped">
                 <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th><th>Balance after</th></tr></thead><tbody>
                 <?php foreach ($statement as $entry): ?>
-                    <tr><td><?php echo $e($entry['entry_date']); ?></td><td><?php echo $e($entry['entry_type']); ?></td><td><?php echo $e($entry['description']); ?></td><td><?php echo $money($entry['amount_pence']); ?></td><td><?php echo $money($entry['balance_after_pence']); ?></td></tr>
+                    <tr><td><?php echo $e($entry['entry_date']); ?></td><td><?php echo $e($entry['entry_type']); ?></td><td><?php echo $e($entry['description']); ?></td><td><?php echo $money($entry['amount_pence']); ?></td><td><?php echo $entry['balance_after_pence'] === null ? '—' : $money($entry['balance_after_pence']); ?></td></tr>
                 <?php endforeach; ?>
                 <?php if (!$statement): ?><tr><td colspan="5">Choose an account and date range to view its ledger statement.</td></tr><?php endif; ?>
                 </tbody></table></div>
