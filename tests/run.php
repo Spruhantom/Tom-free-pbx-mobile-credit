@@ -15,6 +15,7 @@ use TomFMC\Billing\ManualPaymentPolicy;
 use TomFMC\Billing\SimplePdf;
 use TomFMC\Billing\CallRating;
 use TomFMC\Billing\TopUpVoucherService;
+use TomFMC\Billing\SumUpCheckoutService;
 
 $assertions = 0;
 $assert = static function (bool $condition, string $message) use (&$assertions): void {
