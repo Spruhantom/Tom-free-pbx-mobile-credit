@@ -154,7 +154,7 @@ $statements = [
 
 foreach ($statements as $statement) {
     $result = $db->query($statement);
-    if (\PEAR::isError($result)) {
+    if (DB::isError($result)) {
         throw new \RuntimeException('Tom FreePBX Mobile Credit database installation failed: ' . $result->getMessage());
     }
 }
