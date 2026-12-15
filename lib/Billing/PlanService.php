@@ -46,7 +46,7 @@ final class PlanService
             $this->audit($administratorId, 'plan_created', $id, $code . ' v1');
             $this->pdo->commit();
             return $id;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $exception;
         }
@@ -123,7 +123,7 @@ final class PlanService
             $query->execute([':status' => $status, ':id' => $planId]);
             $this->audit($administratorId, 'plan_status_changed', $planId, $status);
             $this->pdo->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $exception;
         }
