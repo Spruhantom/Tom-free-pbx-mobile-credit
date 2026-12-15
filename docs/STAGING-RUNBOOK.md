@@ -1,0 +1,66 @@
+# FreePBX 17 / Asterisk staging runbook
+
+This runbook is for an isolated staging PBX with test extensions, test trunks and non-production customer accounts. It is not a production deployment guide.
+
+## Safety gates
+
+- Keep live call charging disabled on production systems.
+- Do not test by placing calls to 999 or 112. Validate the emergency bypass with a controlled dialplan test context and confirm the real emergency route is independent of the billing database. Coordinate any carrier-level emergency-route test through the carrier's approved test process.
+- Use test balances and test customer data only. Back up the staging database before each test cycle.
+- Keep the example route disabled until all required checks pass. Adapt a custom outbound route; never edit generated FreePBX dialplan files.
+- Record the FreePBX, Asterisk, PHP and MariaDB versions with every test result.
+
+## Preflight
+
+1. Install the module on a disposable FreePBX 17 staging instance and complete the schema migration.
+2. Confirm the AGI script is owned by the Asterisk service account, executable and readable by that account.
+3. Confirm TOMFMC_MODULE_PATH points to the installed module directory when it is not in the default location.
+4. Configure one test PAYG account, one minute-bundle account, one destination-scoped unlimited account and tariffs for controlled test destinations.
+5. Confirm the outbound route is disabled by default and the normal emergency route is separate.
+6. Run php tests/run.php and the repository PHP syntax workflow.
+7. Confirm database time is UTC-consistent with PHP/Asterisk timestamps.
+
+## Reservation audit
+
+Run the read-only report as a FreePBX administrator:
+
+    sudo -u asterisk php /var/www/html/admin/modules/tomfreepbxmobilecredit/bin/tomfmc-reconcile.php
+    sudo -u asterisk php /var/www/html/admin/modules/tomfreepbxmobilecredit/bin/tomfmc-reconcile.php --json
+
+Set TOMFMC_MODULE_PATH if the module is installed elsewhere. Exit codes: 0 means no expired unsettled reservations, 2 means stale reservations were found, and 1 means the report could not run. The report never changes a balance, allowance or reservation. Match each uniqueid to the authoritative Asterisk CDR and confirm the call has ended before any manual reconciliation. Do not refund or release allowance solely because a reservation expired.
+
+## Test matrix
+
+| Scenario | Controlled staging procedure | Expected result |
+|---|---|---|
+| PAYG answered call | Place a short call to a test destination with known tariff | One reservation; settlement charges the rated duration and refunds unused reservation |
+| PAYG unanswered call | Route to a test endpoint that does not answer | Zero charge; full reservation refunded |
+| Insufficient credit | Set balance below maximum reservation | Call denied before trunk execution; no lasting reservation or debit |
+| Missing tariff | Use a destination with no matching active prefix | Paid call denied; no lasting reservation |
+| Minute bundle | Place a short included-destination call | Shared allowance reserved, then reconciled to actual answered seconds |
+| Out-of-scope contract destination | Use a destination class not included in plan | Call denied |
+| Unlimited plan | Use an allowed class and then a disallowed class | Allowed class authorised; disallowed class denied |
+| Duplicate settlement | Invoke hangup settlement twice with same uniqueid | Second settlement rejected; no duplicate usage or ledger entry |
+| Duplicate authorisation | Reuse a uniqueid | Second authorisation rejected |
+| Call timeout | Keep test call connected beyond configured maximum | Asterisk ends call; settlement caps billable seconds at authorised maximum |
+| Interrupted AGI | Terminate the test AGI process during authorisation and during settlement | Paid authorisation fails closed; failed settlement remains visible for CDR-led reconciliation |
+| Database unavailable | Block staging PBX database access during paid authorisation | Paid call denied; no bypass to trunk |
+| Emergency bypass | In a dedicated test dialplan context, pass 999 and 112 as AGI test inputs while database access is blocked | AGI sets emergency bypass variables without loading the billing database; test context does not dial emergency services |
+| Concurrent PAYG calls | Start two calls whose combined maximum reservations exceed available balance | At most the affordable call(s) are authorised; account never overspends |
+| Concurrent minute-bundle calls | Start calls whose combined maximum reservations exceed remaining allowance | At most the calls fitting the shared allowance are authorised |
+| Stale reservation report | Create an expired authorised test reservation in staging | CLI report lists it and exits 2; balances and allowance remain unchanged |
+| Recovery verification | Match stale uniqueid to CDR and compare actual call end/duration | Operator can determine whether a controlled manual correction is justified |
+
+## Evidence to retain
+
+For each scenario record the test ID, timestamp (UTC), software versions, test extension, destination class, uniqueid, expected outcome, observed outcome, relevant Asterisk log/CDR excerpt and database before/after values. Redact customer names, phone numbers, credentials and public IP addresses before attaching evidence to an issue.
+
+## Exit criteria
+
+Do not enable live call charging until every applicable test passes, emergency routing is proven independent of the billing database, duplicate and concurrency tests pass, and the operator has a documented recovery procedure. A passing PHP unit suite alone is not evidence of FreePBX/Asterisk integration readiness.
+
+## Known boundaries
+
+- The stale-reservation command is intentionally read-only; automated refund/release is not implemented.
+- Contract overage billing, tariff effective dates and automated payment collection remain out of scope.
+- This runbook does not certify the PBX, carrier, emergency service route or tax treatment.
