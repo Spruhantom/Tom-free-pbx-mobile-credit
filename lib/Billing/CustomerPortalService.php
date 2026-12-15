@@ -94,10 +94,12 @@ final class CustomerPortalService
         $invoices->execute([':account' => $id]);
         $ledger = $this->pdo->prepare('SELECT entry_type,description,amount_pence,balance_after_pence,created_at FROM tomfmc_ledger WHERE account_id=:account ORDER BY created_at DESC LIMIT 100');
         $ledger->execute([':account' => $id]);
+        $payments = $this->pdo->prepare('SELECT id,amount_pence,status,external_reference,created_at,approved_at FROM tomfmc_payments WHERE account_id=:account ORDER BY created_at DESC LIMIT 25');
+        $payments->execute([':account' => $id]);
         $subscriptions = $this->pdo->prepare('SELECT s.id,s.status,s.period_start,s.period_end,s.next_billing_date,p.plan_name FROM tomfmc_subscriptions s JOIN tomfmc_plans p ON p.id=s.plan_id WHERE s.account_id=:account ORDER BY s.id DESC');
         $subscriptions->execute([':account' => $id]);
 
-        return ['account' => $account, 'calls' => $calls->fetchAll(PDO::FETCH_ASSOC), 'invoices' => $invoices->fetchAll(PDO::FETCH_ASSOC), 'ledger' => $ledger->fetchAll(PDO::FETCH_ASSOC), 'subscriptions' => $subscriptions->fetchAll(PDO::FETCH_ASSOC)];
+        return ['account' => $account, 'calls' => $calls->fetchAll(PDO::FETCH_ASSOC), 'invoices' => $invoices->fetchAll(PDO::FETCH_ASSOC), 'ledger' => $ledger->fetchAll(PDO::FETCH_ASSOC), 'subscriptions' => $subscriptions->fetchAll(PDO::FETCH_ASSOC), 'payments' => $payments->fetchAll(PDO::FETCH_ASSOC)];
     }
 
     public function submitTopupRequest(int $userId, int $amountPence, string $reference, string $notes): int

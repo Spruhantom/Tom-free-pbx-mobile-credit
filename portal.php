@@ -14,6 +14,8 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name('tomfmc_customer');
     session_start();
 }
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
 require_once __DIR__ . '/lib/bootstrap.php';
 $freepbx = \FreePBX::create();
 $db = $freepbx->Database;
@@ -112,6 +114,9 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <section class="panel"><h2>Invoices</h2><table><thead><tr><th>Invoice</th><th>Period</th><th>Total</th><th>Status</th><th>Document</th></tr></thead><tbody>
 <?php foreach($data['invoices'] as $invoice): ?><tr><td><?php echo $escape($invoice['invoice_number']); ?></td><td><?php echo $escape($invoice['period_start']); ?> – <?php echo $escape($invoice['period_end']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$invoice['total_pence'])); ?></td><td><?php echo $escape($invoice['status']); ?></td><td><?php if(in_array($invoice['status'],['issued','paid','overdue'],true)): ?><a href="?invoice_pdf=<?php echo (int)$invoice['id']; ?>">Download PDF</a><?php endif; ?></td></tr><?php endforeach; ?>
 <?php if(!$data['invoices']): ?><tr><td colspan="5">No invoices available.</td></tr><?php endif; ?></tbody></table></section>
+<section class="panel"><h2>Top-up requests</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Reference</th></tr></thead><tbody>
+<?php foreach($data['payments'] as $payment): ?><tr><td><?php echo $escape($payment['created_at']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$payment['amount_pence'])); ?></td><td><?php echo $escape($payment['status']); ?></td><td><?php echo $escape($payment['external_reference']); ?></td></tr><?php endforeach; ?>
+<?php if(!$data['payments']): ?><tr><td colspan="4">No top-up requests found.</td></tr><?php endif; ?></tbody></table></section>
 <section class="panel"><h2>Account statement</h2><form method="get"><label>From <input type="date" name="from" value="<?php echo gmdate('Y-m-01'); ?>" required></label> <label>To <input type="date" name="to" value="<?php echo gmdate('Y-m-d'); ?>" required></label> <button name="statement_pdf" value="1">Download statement PDF</button></form></section>
 <section class="panel"><h2>Subscriptions</h2><table><thead><tr><th>Package</th><th>Status</th><th>Period</th><th>Next renewal</th></tr></thead><tbody>
 <?php foreach($data['subscriptions'] as $sub): ?><tr><td><?php echo $escape($sub['plan_name']); ?></td><td><?php echo $escape($sub['status']); ?></td><td><?php echo $escape($sub['period_start']); ?> – <?php echo $escape($sub['period_end']); ?></td><td><?php echo $escape($sub['next_billing_date']); ?></td></tr><?php endforeach; ?>
