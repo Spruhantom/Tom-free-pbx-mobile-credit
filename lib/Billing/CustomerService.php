@@ -11,11 +11,13 @@ final class CustomerService
 {
     public function __construct(private readonly PDO $pdo) {}
 
-    public function create(array $customer, string $accountType, array $extensions = []): int
+    public function create(array $customer, string $accountType, array $extensions, string $administratorId): int
     {
         $name = trim((string)($customer['display_name'] ?? ''));
         $email = trim((string)($customer['email'] ?? ''));
-        if ($name === '' || mb_strlen($name) > 190) {
+        $company = trim((string)($customer['company_name'] ?? ''));
+        $address = trim((string)($customer['billing_address'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 190 || trim($administratorId) === '') {
             throw new DomainException('Customer name is required and must be 190 characters or fewer.');
         }
         if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190)) {
@@ -30,10 +32,10 @@ final class CustomerService
         try {
             $insert = $this->pdo->prepare(
                 "INSERT INTO tomfmc_customers
-                    (display_name, email, status, created_at, updated_at)
-                 VALUES (:name, :email, 'active', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+                    (display_name, email, company_name, billing_address, status, created_at, updated_at)
+                 VALUES (:name, :email, :company, :address, 'active', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
             );
-            $insert->execute([':name' => $name, ':email' => $email !== '' ? $email : null]);
+            $insert->execute([':name' => $name, ':email' => $email !== '' ? $email : null, ':company' => $company !== '' ? $company : null, ':address' => $address !== '' ? $address : null]);
             $customerId = (int)$this->pdo->lastInsertId();
 
             $account = $this->pdo->prepare(
@@ -46,7 +48,7 @@ final class CustomerService
             $accountId = (int)$this->pdo->lastInsertId();
 
             $this->assignExtensions($accountId, $extensions);
-            $this->audit('customer_created', 'customer', $customerId, 'Created customer and billing account');
+            $this->audit($administratorId, 'customer_created', 'customer', $customerId, 'Created customer and billing account');
 
             $this->pdo->commit();
             return $accountId;
@@ -67,7 +69,7 @@ final class CustomerService
                 throw new DomainException('Active billing account not found.');
             }
             $this->assignExtensions($accountId, $items);
-            $this->audit('extension_assigned', 'account', $accountId, 'Assigned extension ' . $items[0]);
+            $this->audit('freepbx-admin', 'extension_assigned', 'account', $accountId, 'Assigned extension ' . $items[0]);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -89,7 +91,7 @@ final class CustomerService
 
             $delete = $this->pdo->prepare('DELETE FROM tomfmc_extensions WHERE id = :id');
             $delete->execute([':id' => $extensionId]);
-            $this->audit('extension_unassigned', 'account', (int)$row['account_id'], 'Unassigned extension ' . $row['extension'] . ' by ' . $administratorId);
+            $this->audit($administratorId, 'extension_unassigned', 'account', (int)$row['account_id'], 'Unassigned extension ' . $row['extension']);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -122,12 +124,12 @@ final class CustomerService
         return array_values(array_unique($clean));
     }
 
-    private function audit(string $action, string $type, int $id, string $details): void
+    private function audit(string $actor, string $action, string $type, int $id, string $details): void
     {
         $query = $this->pdo->prepare(
             'INSERT INTO tomfmc_audit (administrator_id, action, entity_type, entity_id, details, created_at)
              VALUES (:actor, :action, :type, :id, :details, UTC_TIMESTAMP())'
         );
-        $query->execute([':actor' => 'system', ':action' => $action, ':type' => $type, ':id' => (string)$id, ':details' => $details]);
+        $query->execute([':actor' => $actor, ':action' => $action, ':type' => $type, ':id' => (string)$id, ':details' => $details]);
     }
 }
