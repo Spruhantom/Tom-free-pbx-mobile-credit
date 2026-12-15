@@ -128,14 +128,15 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
                     break;
 
                 case 'assign_extension':
-                    (new CustomerService($this->db))->assignExtension((int)($_POST['account_id'] ?? 0), (string)($_POST['extension'] ?? ''));
+                    (new CustomerService($this->db))->assignExtension((int)($_POST['account_id'] ?? 0), (string)($_POST['extension'] ?? ''), $actor);
                     $this->flash('success', 'Extension assigned.');
                     break;
 
                 case 'adjust_balance':
                     $raw = trim((string)($_POST['amount'] ?? ''));
+                    if (!preg_match('/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $raw)) throw new \\DomainException('Enter a valid GBP adjustment, optionally prefixed with a minus sign.');
                     $negative = str_starts_with($raw, '-');
-                    $amount = Money::poundsToPence(ltrim($raw, '+-'));
+                    $amount = Money::poundsToPence(ltrim($raw, '-'));
                     $balance = (new AccountService($this->db))->adjustBalance(
                         (int)($_POST['account_id'] ?? 0), $negative ? -$amount : $amount,
                         (string)($_POST['reason'] ?? ''), $actor
@@ -147,7 +148,7 @@ class TomFreepbxMobileCredit extends FreePBX_Helpers implements BMO
                     $amount = Money::poundsToPence((string)($_POST['amount'] ?? '0'));
                     (new ManualPaymentService($this->db))->recordPending(
                         (int)($_POST['account_id'] ?? 0), $amount,
-                        (string)($_POST['reference'] ?? ''), (string)($_POST['notes'] ?? '')
+                        (string)($_POST['reference'] ?? ''), (string)($_POST['notes'] ?? ''), $actor
                     );
                     $this->flash('success', 'Manual payment recorded as pending approval. It has not been credited yet.');
                     break;
