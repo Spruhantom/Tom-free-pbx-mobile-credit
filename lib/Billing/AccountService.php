@@ -19,10 +19,10 @@ final class AccountService
 
         $this->pdo->beginTransaction();
         try {
-            $query = $this->pdo->prepare('SELECT balance_pence, credit_limit_pence, status FROM tomfmc_accounts WHERE id = :id FOR UPDATE');
+            $query = $this->pdo->prepare('SELECT balance_pence, credit_limit_pence, status, account_type FROM tomfmc_accounts WHERE id = :id FOR UPDATE');
             $query->execute([':id' => $accountId]);
             $account = $query->fetch(PDO::FETCH_ASSOC);
-            if (!$account || $account['status'] !== 'active') {
+            if (!$account || $account['status'] !== 'active' || $account['account_type'] !== 'payg') {
                 throw new DomainException('Active account not found.');
             }
 
