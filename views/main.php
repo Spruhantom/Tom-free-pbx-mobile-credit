@@ -92,6 +92,17 @@ foreach ($data['customers'] as $customer) {
                     </form>
                 </div>
                 <div class="col-md-6">
+                    <h3>Customer portal login</h3>
+                    <p class="help-block">Create one login for this account. Use a temporary password of at least 12 characters and share it securely.</p>
+                    <form method="post">
+                        <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="create_portal_login">
+                        <div class="form-group"><label>Account</label><select class="form-control" name="account_id" required><?php foreach ($accountOptions as $o): ?><option value="<?php echo (int)$o['id']; ?>"><?php echo $e($o['label']); ?></option><?php endforeach; ?></select></div>
+                        <div class="form-group"><label>Customer email (must match billing contact)</label><input class="form-control" type="email" name="email" required></div>
+                        <div class="form-group"><label>Temporary password (12+ characters)</label><input class="form-control" type="password" name="password" minlength="12" autocomplete="new-password" required></div>
+                        <button class="btn btn-primary" type="submit">Create portal login</button>
+                    </form>
+                </div>
+                <div class="col-md-6">
                     <h3>Adjust PAYG balance</h3>
                     <form method="post">
                         <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="adjust_balance">
