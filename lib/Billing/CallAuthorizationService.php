@@ -30,6 +30,23 @@ final class CallAuthorizationService
         $this->audit($actor,'rate_saved',$prefix,$destinationClass.'; '.$ratePencePerMinute.' pence/min');
     }
 
+
+    public function setOverageLimit(int $accountId,int $limitPence,string $actor): void
+    {
+        if ($accountId<1 || $limitPence<0 || $limitPence>500000 || trim($actor)==='') {
+            throw new DomainException('Overage limit must be between £0.00 and £5,000.00.');
+        }
+        $q=$this->pdo->prepare("UPDATE tomfmc_accounts SET overage_limit_pence=:limit,updated_at=UTC_TIMESTAMP()
+            WHERE id=:id AND account_type='contract'");
+        $q->execute([':limit'=>$limitPence,':id'=>$accountId]);
+        if ($q->rowCount()!==1) {
+            $check=$this->pdo->prepare("SELECT id FROM tomfmc_accounts WHERE id=:id AND account_type='contract'");
+            $check->execute([':id'=>$accountId]);
+            if (!$check->fetchColumn()) throw new DomainException('Contract account was not found.');
+        }
+        $this->audit($actor,'overage_limit_saved',(string)$accountId,'Monthly overage limit: '.$limitPence.' pence');
+    }
+
     public function authorize(string $extension,string $destination,string $uniqueId,int $maxDurationSeconds=3600): array
     {
         if (!preg_match('/^[0-9A-Za-z*#._-]{1,40}$/',$extension) || !preg_match('/^[0-9+*#]{2,80}$/',$destination)
