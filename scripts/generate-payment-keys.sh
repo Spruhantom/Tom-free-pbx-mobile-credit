@@ -8,7 +8,6 @@ set -Eeuo pipefail
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tomfmc"
 OUTPUT="${1:-$CONFIG_DIR/payments.env}"
-OUTPUT_DIR="$(dirname -- "$OUTPUT")"
 
 command -v openssl >/dev/null 2>&1 || {
     printf '%s\\n' "ERROR: OpenSSL is required to generate a secure key." >&2
@@ -21,8 +20,12 @@ if [[ -e "$OUTPUT" || -L "$OUTPUT" ]]; then
     exit 1
 fi
 
-mkdir -p -- "$OUTPUT_DIR"
-chmod 700 "$OUTPUT_DIR"
+if [[ $# -eq 0 ]]; then
+    mkdir -p -- "$CONFIG_DIR"
+    chmod 700 "$CONFIG_DIR"
+else
+    mkdir -p -- "$(dirname -- "$OUTPUT")"
+fi
 umask 077
 
 TEMP_FILE="$(mktemp "${OUTPUT}.tmp.XXXXXXXX")"
