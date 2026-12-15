@@ -51,6 +51,30 @@ Set TOMFMC_MODULE_PATH if the module is installed elsewhere. Exit codes: 0 means
 | Stale reservation report | Create an expired authorised test reservation in staging | CLI report lists it and exits 2; balances and allowance remain unchanged |
 | Recovery verification | Match stale uniqueid to CDR and compare actual call end/duration | Operator can determine whether a controlled manual correction is justified |
 
+## Top-up IVR and voucher tests
+
+| Scenario | Controlled staging procedure | Expected result |
+|---|---|---|
+| Valid voucher | Issue a voucher for a test PAYG account, call the test feature code and enter account/PIN | Balance increases exactly once and one voucher ledger entry is recorded |
+| Duplicate redemption | Redeem the same PIN again | Generic failure; no second credit |
+| Wrong PIN | Enter an incorrect 12-digit PIN repeatedly | No credit; account throttling blocks after 5 attempts in 15 minutes |
+| Expired/revoked voucher | Attempt redemption after expiry or revocation | Generic failure; no credit |
+| Concurrent redemption | Redeem one PIN from two calls simultaneously | Exactly one transaction succeeds |
+| Unknown account | Enter a non-existent or non-PAYG account number | Generic failure; no account details disclosed |
+| PIN log exposure | Inspect Asterisk full/verbose logs and AGI invocation traces during a test | PIN is not present in AGI arguments or logs; no card data is collected |
+
+## Contract overage tests
+
+| Scenario | Controlled staging procedure | Expected result |
+|---|---|---|
+| Under bundle | Call duration remains within included minutes | No overage charge |
+| Cross allowance | Reserve a call that uses remaining bundle seconds and then overage | Included seconds are used first; only excess is rated |
+| Overage disabled | Set account cap to £0.00 or leave plan overage rate unset | Call that exceeds allowance is denied |
+| Cap reached | Set cap below the next call's maximum overage reservation | Call is denied before trunk execution |
+| Concurrent cap reservations | Start simultaneous calls whose combined reservations exceed the monthly cap | Only affordable reservations are authorised |
+| Short call settlement | End before maximum duration | Unused overage reservation is released and actual excess is charged |
+| Overage invoice | Complete the period, settle all calls and create the overage draft | Draft includes settled overage totals once; no invoice is created while calls remain unsettled |
+
 ## Evidence to retain
 
 For each scenario record the test ID, timestamp (UTC), software versions, test extension, destination class, uniqueid, expected outcome, observed outcome, relevant Asterisk log/CDR excerpt and database before/after values. Redact customer names, phone numbers, credentials and public IP addresses before attaching evidence to an issue.
@@ -62,5 +86,6 @@ Do not enable live call charging until every applicable test passes, emergency r
 ## Known boundaries
 
 - The stale-reservation command is intentionally read-only; automated refund/release is not implemented.
-- Contract overage billing, tariff effective dates and automated payment collection remain out of scope.
+- Automated stale-reservation recovery, tariff effective dates and automated payment collection remain out of scope.
+- Voucher IVR and contract overage features are implemented as opt-in staging features, not production-certified.
 - This runbook does not certify the PBX, carrier, emergency service route or tax treatment.
