@@ -7,6 +7,8 @@
 - [x] GBP pence conversion helpers
 - [x] Monthly minute-bundle and destination-scoped unlimited plan validation
 - [x] Manual payment state policy (pending, approved, rejected)
+- [x] Transactional manual payment service with account locking, balance credit, ledger entry and audit event
+- [ ] Connect service to FreePBX database layer and protect approval UI with admin permissions and CSRF
 - [x] Initial standalone PHP tests
 - [ ] Verify module install/upgrade on a clean FreePBX 17 staging instance
 - [ ] Add database migration/version tracking and rollback-safe upgrades
