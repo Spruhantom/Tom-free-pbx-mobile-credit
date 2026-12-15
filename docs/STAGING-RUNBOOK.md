@@ -58,7 +58,7 @@ Set TOMFMC_MODULE_PATH if the module is installed elsewhere. Exit codes: 0 means
 | Valid voucher | Issue a voucher for a test PAYG account, call the test feature code and enter account/PIN | Balance increases exactly once and one voucher ledger entry is recorded |
 | Duplicate redemption | Redeem the same PIN again | Generic failure; no second credit |
 | Wrong PIN | Enter an incorrect 12-digit PIN repeatedly | No credit; account throttling blocks after 5 attempts in 15 minutes |
-| Expired/revoked voucher | Attempt redemption after expiry or revocation | Generic failure; no credit |
+| Expired voucher | Attempt redemption after its 90-day expiry | Generic failure; no credit |
 | Concurrent redemption | Redeem one PIN from two calls simultaneously | Exactly one transaction succeeds |
 | Unknown account | Enter a non-existent or non-PAYG account number | Generic failure; no account details disclosed |
 | PIN log exposure | Inspect Asterisk full/verbose logs and AGI invocation traces during a test | PIN is not present in AGI arguments or logs; no card data is collected |
