@@ -59,7 +59,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             header('Location: '.$checkoutUrl, true, 303); exit;
         }
         if ($action === 'paypal_checkout') {
-            $amount=\TomFMC\\Billing\\Money::poundsToPence((string)($_POST['paypal_amount'] ?? '0'));
+            $amount=\TomFMC\Billing\Money::poundsToPence((string)($_POST['paypal_amount'] ?? '0'));
             $baseUrl=trim((string)getenv('TOMFMC_PORTAL_BASE_URL'));
             if ($baseUrl === '') throw new \RuntimeException('Online checkout is not configured. Please contact the billing team.');
             $approvalUrl=$paypal->createForCustomer((int)$user['id'],$amount,$baseUrl);
@@ -191,7 +191,7 @@ body{font:16px system-ui,sans-serif;background:#f4f6fa;color:#202938;margin:0}.w
 <button name="action" value="paypal_checkout">Continue to PayPal</button></form></section>
 <?php if($revealedPaypalPin !== null): ?><section class="panel"><h2>Your PayPal top-up voucher PIN</h2><p>Keep this 12-digit PIN safe. You can redeem it using the telephone top-up IVR.</p><p class="balance" style="letter-spacing:.12em"><?php echo $escape($revealedPaypalPin); ?></p></section><?php endif; ?>
 <section class="panel"><h2>PayPal purchases</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Voucher</th></tr></thead><tbody>
-<?php foreach($paypalOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\TomFMC\\Billing\\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="paypal_order_row_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_paypal_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
+<?php foreach($paypalOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="paypal_order_row_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_paypal_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
 <?php if(!$paypalOrders): ?><tr><td colspan="4">No PayPal purchases yet.</td></tr><?php endif; ?></tbody></table></section>
 <section class="panel"><h2>Online top-up purchases</h2><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Voucher</th></tr></thead><tbody>
 <?php foreach($sumupOrders as $order): ?><tr><td><?php echo $escape($order['created_at']); ?></td><td><?php echo $escape(\TomFMC\Billing\Money::formatPence((int)$order['amount_pence'])); ?></td><td><?php echo $escape($order['status']); ?></td><td><?php if($order['status']==='paid'): ?><form method="post"><input type="hidden" name="_csrf" value="<?php echo $escape($csrf); ?>"><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><button name="action" value="reveal_sumup_pin">View PIN</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
