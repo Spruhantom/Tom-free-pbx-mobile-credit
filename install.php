@@ -173,6 +173,11 @@ $statements = [
         PRIMARY KEY (id),
         KEY idx_tomfmc_invoice_line_invoice (invoice_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    "CREATE TABLE IF NOT EXISTS tomfmc_schema_version (
+        version INT UNSIGNED NOT NULL,
+        installed_at DATETIME NOT NULL,
+        PRIMARY KEY (version)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS tomfmc_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         administrator_id VARCHAR(190) NOT NULL,
@@ -193,6 +198,16 @@ foreach ($statements as $statement) {
         throw new \RuntimeException('Tom FreePBX Mobile Credit database installation failed: ' . $result->getMessage());
     }
 }
+
+// Upgrade older v0.1 installations without dropping customer billing data.
+$customerColumns = $db->query("SHOW COLUMNS FROM tomfmc_customers")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+if (!in_array('company_name', $customerColumns, true)) {
+    $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN company_name VARCHAR(190) NULL AFTER email");
+}
+if (!in_array('billing_address', $customerColumns, true)) {
+    $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN billing_address TEXT NULL AFTER company_name");
+}
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (2, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
