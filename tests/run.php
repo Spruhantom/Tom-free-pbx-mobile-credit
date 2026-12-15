@@ -1,0 +1,63 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../lib/Billing/Money.php';
+require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
+require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
+
+use TomFMC\Billing\Money;
+use TomFMC\Billing\PlanValidator;
+use TomFMC\Billing\ManualPaymentPolicy;
+
+$assertions = 0;
+$assert = static function (bool $condition, string $message) use (&$assertions): void {
+    $assertions++;
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+};
+
+$assert(Money::poundsToPence('19.99') === 1999, 'GBP conversion failed');
+$assert(Money::poundsToPence('5') === 500, 'Whole-pound conversion failed');
+$assert(Money::formatPence(2505) === '£25.05', 'GBP formatting failed');
+
+$bundle = PlanValidator::validate([
+    'plan_type' => 'minute_bundle',
+    'price_pence' => 1999,
+    'included_minutes' => 500,
+    'included_destinations' => ['uk_landline', 'uk_mobile'],
+]);
+$assert($bundle['included_minutes'] === 500, 'Minute allowance validation failed');
+
+$unlimited = PlanValidator::validate([
+    'plan_type' => 'unlimited',
+    'price_pence' => 2999,
+    'included_destinations' => ['uk_landline'],
+]);
+$assert($unlimited['included_minutes'] === null, 'Unlimited plan must not use a minute cap');
+
+$invalidRejected = false;
+try {
+    PlanValidator::validate([
+        'plan_type' => 'unlimited',
+        'price_pence' => 2999,
+        'included_destinations' => [],
+    ]);
+} catch (InvalidArgumentException $exception) {
+    $invalidRejected = true;
+}
+$assert($invalidRejected, 'Unlimited plan without destination scope must be rejected');
+
+$assert(ManualPaymentPolicy::mayCreditBalance('approved'), 'Approved manual payment should be creditable');
+$assert(!ManualPaymentPolicy::mayCreditBalance('pending'), 'Pending manual payment must not credit balance');
+$assert(!ManualPaymentPolicy::mayCreditBalance('rejected'), 'Rejected manual payment must not credit balance');
+
+$transitionRejected = false;
+try {
+    ManualPaymentPolicy::assertTransition('approved', 'pending');
+} catch (DomainException $exception) {
+    $transitionRejected = true;
+}
+$assert($transitionRejected, 'Approved payment must be immutable');
+
+echo "OK: {$assertions} assertions passed\n";
