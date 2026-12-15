@@ -37,6 +37,13 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - contrib/extensions_custom-tomfmc-example-v2.conf is an integration example only. Replace trunk names and adapt it to a custom outbound route after reviewing your FreePBX dialplan. Keep 999/112 on a dedicated emergency route. Do not edit generated FreePBX dialplan files.
 - The adapter fails closed for paid calls when billing is unavailable. The example applies an absolute call timeout and settles on hangup. Do not enable the route until it has been tested on a staging PBX.
 
+## Operations and staging validation
+
+- Run the read-only stale reservation report with php bin/tomfmc-reconcile.php. It reports expired unsettled reservations and exits 2 when any are found. Use --json for monitoring integrations.
+- The report never refunds PAYG credit or releases contract allowance. Match each uniqueid to the authoritative Asterisk CDR and confirm the call has ended before any manual correction.
+- Follow docs/STAGING-RUNBOOK.md for the FreePBX 17/Asterisk staging test matrix, database-failure checks, concurrency tests and emergency-route validation.
+- Do not place test calls to 999 or 112. Test the AGI bypass in an isolated dialplan context and coordinate any carrier-level test through the carrier's approved process.
+
 ## Administration and security
 
 - FreePBX BMO administration for customers, extensions, PAYG balances, payments, plans, subscriptions, invoices, statements and destination tariffs.
@@ -48,5 +55,5 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 
 - Payment collection and subscription renewal preparation remain manual.
 - Emergency calls must remain on a separately configured emergency route and must not depend on billing database availability.
-- Stale call reservation reconciliation, tariff effective dates and contract overage policy remain future work.
+- The stale-reservation command is reporting-only; automated reservation recovery, tariff effective dates and contract overage policy remain future work.
 - Live call charging is opt-in and is not production-ready until staging, concurrency, failover and emergency-call tests are complete.
