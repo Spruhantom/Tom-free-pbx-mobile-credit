@@ -242,3 +242,13 @@ foreach ($data['customers'] as $customer) {
         </section>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var params = new URLSearchParams(window.location.search);
+    if (params.has('statement_account')) {
+        var tab = document.querySelector('a[href="#statements"]');
+        if (tab) tab.click();
+    }
+});
+</script>
