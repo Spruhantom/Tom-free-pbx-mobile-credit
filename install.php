@@ -204,10 +204,12 @@ $statements = [
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     "CREATE TABLE IF NOT EXISTS tomfmc_call_reservations (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, uniqueid VARCHAR(150) NOT NULL,
-        account_id BIGINT UNSIGNED NOT NULL, subscription_id BIGINT UNSIGNED NULL,
+        account_id BIGINT UNSIGNED NOT NULL, subscription_id BIGINT UNSIGNED NULL, billing_type VARCHAR(20) NOT NULL DEFAULT 'payg',
         source_extension VARCHAR(40) NOT NULL, destination VARCHAR(80) NOT NULL, destination_class VARCHAR(40) NOT NULL,
         max_duration_seconds INT UNSIGNED NOT NULL, reserved_seconds INT UNSIGNED NOT NULL DEFAULT 0,
-        reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, state VARCHAR(20) NOT NULL DEFAULT 'authorised',
+        reserved_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, rate_pence_per_minute BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        connection_fee_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, billing_increment_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 60,
+        allowance_period_start DATE NULL, allowance_period_end DATE NULL, state VARCHAR(20) NOT NULL DEFAULT 'authorised',
         expires_at DATETIME NOT NULL, actual_seconds INT UNSIGNED NULL, actual_pence BIGINT UNSIGNED NULL,
         created_at DATETIME NOT NULL, settled_at DATETIME NULL,
         PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_reservation_uid (uniqueid),
@@ -245,7 +247,19 @@ if (!in_array('company_name', $customerColumns, true)) {
 if (!in_array('billing_address', $customerColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_customers ADD COLUMN billing_address TEXT NULL AFTER company_name");
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (3, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$reservationColumns = $db->query("SHOW COLUMNS FROM tomfmc_call_reservations")->fetchAll(\\PDO::FETCH_COLUMN, 0);
+$reservationMigrations = [
+    'billing_type' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN billing_type VARCHAR(20) NOT NULL DEFAULT 'payg' AFTER subscription_id",
+    'rate_pence_per_minute' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN rate_pence_per_minute BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER reserved_pence",
+    'connection_fee_pence' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN connection_fee_pence BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER rate_pence_per_minute",
+    'billing_increment_seconds' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN billing_increment_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 60 AFTER connection_fee_pence",
+    'allowance_period_start' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN allowance_period_start DATE NULL AFTER billing_increment_seconds",
+    'allowance_period_end' => "ALTER TABLE tomfmc_call_reservations ADD COLUMN allowance_period_end DATE NULL AFTER allowance_period_start",
+];
+foreach ($reservationMigrations as $column => $sql) {
+    if (!in_array($column, $reservationColumns, true)) $db->exec($sql);
+}
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (4, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
