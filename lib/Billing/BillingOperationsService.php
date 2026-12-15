@@ -20,6 +20,7 @@ final class BillingOperationsService
             WHERE s.status='active' AND s.next_billing_date IN (DATE_ADD(UTC_DATE(),INTERVAL 7 DAY),DATE_ADD(UTC_DATE(),INTERVAL 1 DAY),UTC_DATE()) AND c.email IS NOT NULL AND c.email<>''")->fetchAll(PDO::FETCH_ASSOC);
         $renewalSent=0;
         foreach($renewals as $row) {
+            if (!filter_var((string)$row['email'], FILTER_VALIDATE_EMAIL)) continue;
             $days=(int)((new \DateTimeImmutable('today'))->diff(new \DateTimeImmutable($row['next_billing_date']))->format('%r%a'));
             $label=$days===0?'today':($days===1?'tomorrow':'in 7 days');
             $key='renewal:'.$row['id'].':'.$row['next_billing_date'];
@@ -33,6 +34,7 @@ final class BillingOperationsService
             WHERE i.status='overdue' AND c.email IS NOT NULL AND c.email<>''")->fetchAll(PDO::FETCH_ASSOC);
         $overdueSent=0;
         foreach($overdue as $row) {
+            if (!filter_var((string)$row['email'], FILTER_VALIDATE_EMAIL)) continue;
             $days=max(0,(int)(new \DateTimeImmutable($row['due_at']))->diff(new \DateTimeImmutable('today'))->format('%r%a'));
             $slot=(int)floor($days/7);
             $key='overdue:'.$row['id'].':'.$slot;
@@ -45,13 +47,23 @@ final class BillingOperationsService
 
     private function sendOnce(string $key,int $accountId,?int $invoiceId,string $type,string $email,string $subject,string $body,string $from): bool
     {
-        $check=$this->pdo->prepare('SELECT id FROM tomfmc_reminder_log WHERE event_key=:key');
-        $check->execute([':key'=>$key]);
-        if($check->fetchColumn()) return false;
-        $headers="From: {$from}\r\nContent-Type: text/plain; charset=UTF-8";
-        if(!mail($email,$subject,$body,$headers)) return false;
-        $insert=$this->pdo->prepare('INSERT IGNORE INTO tomfmc_reminder_log (event_key,account_id,invoice_id,reminder_type,sent_at) VALUES (:key,:account,:invoice,:type,UTC_TIMESTAMP())');
-        $insert->execute([':key'=>$key,':account'=>$accountId,':invoice'=>$invoiceId,':type'=>$type]);
-        return $insert->rowCount()===1;
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)) return false;
+        $lockName='tomfmc-reminder-'.hash('sha256',$key);
+        $lock=$this->pdo->prepare('SELECT GET_LOCK(:lock_name,0)');
+        $lock->execute([':lock_name'=>$lockName]);
+        if ((int)$lock->fetchColumn()!==1) return false;
+        try {
+            $check=$this->pdo->prepare('SELECT id FROM tomfmc_reminder_log WHERE event_key=:key');
+            $check->execute([':key'=>$key]);
+            if($check->fetchColumn()) return false;
+            $headers='From: '.$from."\r\nContent-Type: text/plain; charset=UTF-8";
+            if(!mail($email,$subject,$body,$headers)) return false;
+            $insert=$this->pdo->prepare('INSERT IGNORE INTO tomfmc_reminder_log (event_key,account_id,invoice_id,reminder_type,sent_at) VALUES (:key,:account,:invoice,:type,UTC_TIMESTAMP())');
+            $insert->execute([':key'=>$key,':account'=>$accountId,':invoice'=>$invoiceId,':type'=>$type]);
+            return $insert->rowCount()===1;
+        } finally {
+            $release=$this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+            $release->execute([':lock_name'=>$lockName]);
+        }
     }
 }
