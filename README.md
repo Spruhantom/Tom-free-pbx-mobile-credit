@@ -7,7 +7,8 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - GBP is stored as integer pence.
 - PAYG uses prepaid credit and manual top-ups approved by an administrator.
 - Contracts support monthly fixed-minute bundles and destination-scoped unlimited packages.
-- Payment collection is manual. No card details or payment gateway credentials are stored.
+- SumUp Hosted Checkout can collect customer PAYG top-ups online; card details are handled by SumUp and never stored by this module.
+- Manual top-up requests remain available as an administrator-approved fallback.
 - Invoices are drafted, issued with an administrator-selected tax rate and marked paid against a manual reference.
 - Published plan terms are immutable; revisions create new draft versions.
 
@@ -26,6 +27,19 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - Copy contrib/tomfmc-billing.cron.example to /etc/cron.d/tomfmc-billing, replace the example sender address and verify delivery. The example runs daily at 08:00.
 - Renewal notices are sent 7 days before, 1 day before and on the renewal date. Overdue reminders repeat weekly.
 - Reminders do not collect payment or automatically suspend telephone service.
+
+## SumUp online top-ups
+
+- Customer portal PAYG users can purchase £1.00–£500.00 top-ups through SumUp Hosted Checkout. The browser is redirected to SumUp; this module does not collect or store card details.
+- Configure these environment variables in the PHP-FPM/Apache environment used by FreePBX (do not commit them to Git): `TOMFMC_SUMUP_API_KEY`, `TOMFMC_SUMUP_MERCHANT_CODE`, `TOMFMC_PORTAL_BASE_URL` and `TOMFMC_VOUCHER_ENCRYPTION_KEY`.
+- `TOMFMC_PORTAL_BASE_URL` must be the full HTTPS base URL of the installed module directory, for example `https://pbx.example.com/admin/modules/tomfreepbxmobilecredit`. SumUp posts checkout status updates to `/sumup-webhook.php`.
+- Generate the voucher encryption key with `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`. Store it securely and back it up: existing paid voucher PINs cannot be revealed if this key is lost. The key must decode from Base64 to exactly 32 bytes.
+- Enable the SumUp API key and Hosted Checkout for the merchant. Use a SumUp sandbox merchant and sandbox API key for acceptance testing before switching to live credentials.
+- SumUp webhooks are treated only as notifications. The server retrieves each checkout from the SumUp API and verifies PAID status, merchant code, checkout reference, GBP currency and exact amount before issuing one voucher in a database transaction. Repeated notifications cannot issue duplicate vouchers.
+- The 12-digit voucher PIN is stored as a password hash for IVR redemption and separately encrypted at rest for authenticated customer retrieval. It is never sent in the webhook response or exposed in a payment redirect URL.
+- SumUp Hosted Checkout sessions are time-limited. Customers can retry an expired or failed order by starting a new checkout. Manual top-up requests remain available.
+- Requires PHP cURL and Sodium extensions, outbound HTTPS access to `api.sumup.com`, HTTPS on the customer portal, and the new schema migration (version 7).
+- Do not enable live payments until sandbox tests cover successful, declined, expired, mismatched-amount, wrong-currency, duplicate-webhook, delayed-webhook and database-failure cases.
 
 ## Telephone top-up IVR and voucher PINs
 
