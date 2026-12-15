@@ -27,6 +27,25 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 - Renewal notices are sent 7 days before, 1 day before and on the renewal date. Overdue reminders repeat weekly.
 - Reminders do not collect payment or automatically suspend telephone service.
 
+## Telephone top-up IVR and voucher PINs
+
+- The admin page can issue a 12-digit, single-use voucher PIN for an active PAYG account after an administrator independently confirms the customer's payment.
+- The PIN is shown once, stored only as a password hash, and can be redeemed by calling the configured top-up feature code (example: *555), entering the account number and PIN with DTMF.
+- The IVR credits the account and posts an idempotent ledger entry in one transaction. A voucher cannot be redeemed twice and expired/revoked vouchers are not accepted.
+- Attempts are limited to 5 per account per 15 minutes. Configure the optional environment secret TOMFMC_IVR_HASH_KEY (at least 32 characters) to enable privacy-preserving per-caller throttling as well.
+- Copy contrib/extensions_custom-tomfmc-topup-ivr.conf into a reviewed custom dialplan include, install the AGI adapter, record the two custom audio prompts, and route an internal feature code or a controlled inbound DID to the context. Never expose it to untrusted SIP peers.
+- The example obtains the PIN from AGI channel variables rather than AGI command arguments, to avoid placing it in command-line/dialplan application arguments. Review Asterisk logging before enabling the IVR.
+- Issue PINs only after payment is verified. This is a voucher redemption feature, not an IVR card-payment gateway.
+
+## Contract overage billing and spend controls
+
+- Configure the plan's overage rate in GBP per minute and its billing increment/connection fee when creating or revising a minute-bundle plan.
+- Set a per-contract monthly overage cap in the Customers & Accounts tab. £0.00 disables overage.
+- Before a call is authorised, the system reserves the maximum expected overage against the period cap. It uses remaining included minutes first, then the plan's overage rate for the excess. Calls are denied if the plan has no overage rate, the account cap is zero, or the maximum reservation would exceed the cap.
+- Settlement releases unused reservation and records the actual overage. The period cap accounts for both settled charges and concurrent reservations.
+- After the subscription period has ended and all overage calls are settled, use the Subscriptions tab to create a separate draft overage invoice. Review the call period and tax rate before issuing it. No automatic collection is performed.
+- Overage charging and invoicing still require staging tests; do not enable on production until those tests pass.
+
 ## Asterisk call authorisation and PAYG rating
 
 - Configure destination-prefix tariffs in the Call tariffs administration tab. Longest-prefix matching is used.
@@ -53,7 +72,7 @@ FreePBX 17 module for PAYG prepaid balances and manually collected monthly contr
 
 ## Important limitations
 
-- Payment collection and subscription renewal preparation remain manual.
+- Payment collection and subscription renewal preparation remain manual. Voucher PINs are issued only after verified payment.
 - Emergency calls must remain on a separately configured emergency route and must not depend on billing database availability.
-- The stale-reservation command is reporting-only; automated reservation recovery, tariff effective dates and contract overage policy remain future work.
+- The stale-reservation command is reporting-only; automated reservation recovery and tariff effective dates remain future work.
 - Live call charging is opt-in and is not production-ready until staging, concurrency, failover and emergency-call tests are complete.
