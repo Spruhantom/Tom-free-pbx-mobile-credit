@@ -14,6 +14,7 @@ use TomFMC\Billing\PlanService;
 use TomFMC\Billing\SubscriptionService;
 use TomFMC\Billing\ManualPaymentService;
 use TomFMC\Billing\InvoiceService;
+use TomFMC\Billing\CustomerPortalService;
 use Throwable;
 
 #[\AllowDynamicProperties]
@@ -55,6 +56,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
         $customers = $this->db->query(
             "SELECT c.id AS customer_id, c.display_name, c.email, c.company_name,
                     a.id AS account_id, a.account_type, a.balance_pence, a.status,
+                    EXISTS (SELECT 1 FROM tomfmc_portal_users pu WHERE pu.account_id=a.id AND pu.status='active') AS portal_enabled,
                     GROUP_CONCAT(e.extension ORDER BY e.extension SEPARATOR ', ') AS extensions
                FROM tomfmc_customers c
                JOIN tomfmc_accounts a ON a.customer_id = c.id
@@ -129,6 +131,14 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
                         'billing_address' => $_POST['billing_address'] ?? '',
                     ], (string)($_POST['account_type'] ?? 'payg'), $extensions, $actor);
                     $this->flash('success', 'Customer and billing account created.');
+                    break;
+
+                case 'create_portal_login':
+                    (new CustomerPortalService($this->db))->createLogin(
+                        (int)($_POST['account_id'] ?? 0), (string)($_POST['email'] ?? ''),
+                        (string)($_POST['password'] ?? ''), $actor
+                    );
+                    $this->flash('success', 'Customer portal login created. Share the temporary password securely.');
                     break;
 
                 case 'assign_extension':
