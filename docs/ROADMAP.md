@@ -37,9 +37,11 @@
 - [x] Shared contract minute allowance reservation and reconciliation
 - [x] Local AGI adapter and opt-in outbound route example
 - [x] Emergency 999/112 billing bypass in the AGI adapter
+- [x] Read-only expired call-reservation audit CLI and staging test runbook
 - [ ] FreePBX/Asterisk staging integration, CDR/hangup and call-timeout verification
 - [ ] Concurrent calls, interrupted AGI, duplicate hangup and database failover tests
 - [ ] Verify emergency routes remain available when the billing database is unavailable
-- [ ] Add stale-reservation reconciliation, tariff effective dates and contract overage policy
+- [ ] Automated stale-reservation recovery (only after authoritative CDR matching and idempotent recovery design)
+- [ ] Tariff effective dates and contract overage policy
 
 **Live call charging remains opt-in and must not be enabled until staging and emergency-call checks are complete.**
