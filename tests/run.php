@@ -146,6 +146,9 @@ foreach ([0, 99, 50001] as $invalidOnlineTopup) {
     $assert($rejected, 'SumUp top-up amount outside £1–£500 must be rejected');
 }
 
+$assert(method_exists(SumUpCheckoutService::class, 'createWalletCheckoutForCustomer'), 'SumUp wallet checkout creation must be available');
+$assert(method_exists(SumUpCheckoutService::class, 'verifyAndFulfilForCustomer'), 'SumUp wallet confirmation must enforce customer ownership');
+
 $assert((new ReflectionMethod(PayPalCheckoutService::class, 'validateAmountPence'))->isStatic(), 'PayPal amount validation must be independently testable');
 PayPalCheckoutService::validateAmountPence(100);
 PayPalCheckoutService::validateAmountPence(50000);

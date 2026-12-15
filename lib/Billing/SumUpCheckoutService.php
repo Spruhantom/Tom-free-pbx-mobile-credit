@@ -80,6 +80,74 @@ final class SumUpCheckoutService
         }
     }
 
+    /**
+     * Create a non-hosted checkout for the SumUp Swift Checkout wallet UI.
+     * The browser receives only the checkout ID; the API key stays server-side.
+     */
+    public function createWalletCheckoutForCustomer(int $userId, int $amountPence, string $portalBaseUrl): array
+    {
+        self::validateAmountPence($amountPence);
+        $apiKey = trim((string)getenv('TOMFMC_SUMUP_API_KEY'));
+        $merchant = trim((string)getenv('TOMFMC_SUMUP_MERCHANT_CODE'));
+        if ($apiKey === '' || $merchant === '') {
+            throw new RuntimeException('SumUp online payments are not configured.');
+        }
+        if (!preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?(?:/[^?#]*)?$~i', $portalBaseUrl)) {
+            throw new RuntimeException('The secure customer portal URL is not configured.');
+        }
+
+        $accountQ = $this->pdo->prepare("SELECT a.id FROM tomfmc_portal_users u
+            JOIN tomfmc_accounts a ON a.id=u.account_id
+            WHERE u.id=:user AND u.status='active' AND a.status='active' AND a.account_type='payg'");
+        $accountQ->execute([':user' => $userId]);
+        $accountId = (int)$accountQ->fetchColumn();
+        if ($accountId < 1) throw new DomainException('Wallet top-ups are only available for active PAYG accounts.');
+
+        $reference = 'TOMFMC-WALLET-' . bin2hex(random_bytes(16));
+        $insert = $this->pdo->prepare("INSERT INTO tomfmc_sumup_orders
+            (account_id, checkout_reference, amount_pence, currency, status, created_at)
+            VALUES (:account,:reference,:amount,'GBP','creating',UTC_TIMESTAMP())");
+        $insert->execute([':account' => $accountId, ':reference' => $reference, ':amount' => $amountPence]);
+        $orderId = (int)$this->pdo->lastInsertId();
+
+        try {
+            $payload = [
+                'checkout_reference' => $reference,
+                'amount' => $amountPence / 100,
+                'currency' => 'GBP',
+                'merchant_code' => $merchant,
+                'description' => 'Tom FreePBX telephone credit',
+                'return_url' => rtrim($portalBaseUrl, '/') . '/sumup-webhook.php',
+                'redirect_url' => rtrim($portalBaseUrl, '/') . '/portal.php?sumup_wallet_return=1',
+                'valid_until' => gmdate('Y-m-d\\TH:i:s\\Z', time() + 1800),
+            ];
+            $response = $this->request('POST', '/v0.1/checkouts', $apiKey, $payload);
+            $checkoutId = (string)($response['id'] ?? '');
+            if ($checkoutId === '') throw new RuntimeException('SumUp did not return a wallet checkout ID.');
+            $update = $this->pdo->prepare("UPDATE tomfmc_sumup_orders SET checkout_id=:checkout,status='pending'
+                WHERE id=:id AND status='creating'");
+            $update->execute([':checkout' => $checkoutId, ':id' => $orderId]);
+            if ($update->rowCount() !== 1) throw new RuntimeException('Unable to save the wallet checkout.');
+            return ['order_id' => $orderId, 'checkout_id' => $checkoutId];
+        } catch (Throwable $e) {
+            $fail = $this->pdo->prepare("UPDATE tomfmc_sumup_orders SET status='failed' WHERE id=:id AND status='creating'");
+            $fail->execute([':id' => $orderId]);
+            throw $e;
+        }
+    }
+
+    /** Wallet confirmation is account-scoped before the normal server-side verification. */
+    public function verifyAndFulfilForCustomer(int $userId, string $checkoutId): bool
+    {
+        if ($checkoutId === '' || strlen($checkoutId) > 100) return false;
+        $q = $this->pdo->prepare("SELECT o.id FROM tomfmc_sumup_orders o
+            JOIN tomfmc_portal_users u ON u.account_id=o.account_id
+            WHERE u.id=:user AND u.status='active' AND o.checkout_id=:checkout LIMIT 1");
+        $q->execute([':user' => $userId, ':checkout' => $checkoutId]);
+        if (!$q->fetchColumn()) return false;
+        return $this->verifyAndFulfil($checkoutId);
+    }
+
     /** Verify a webhook by retrieving the checkout directly from SumUp. */
     public function verifyAndFulfil(string $checkoutId): bool
     {
