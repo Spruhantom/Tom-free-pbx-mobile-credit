@@ -23,10 +23,10 @@ $set = static function (string $name, string $value): void {
 
 
 $get = static function (string $name): string {
-    echo 'GET VARIABLE ' . $name . "\\n";
+    echo 'GET VARIABLE ' . $name . "\n";
     fflush(STDOUT);
     $response = fgets(STDIN);
-    if (!is_string($response) || !preg_match('/^200 result=1 \\((.*)\\)\\s*$/', trim($response), $match)) return '';
+    if (!is_string($response) || !preg_match('/^200 result=1 \((.*)\)\s*$/', trim($response), $match)) return '';
     return $match[1];
 };
 
@@ -61,10 +61,18 @@ try {
 
 
     if ($command === 'redeem') {
-        $accountId = (int)$get('TOMFMC_ACCOUNT');
+        $accountValue = $get('TOMFMC_ACCOUNT');
         $pin = $get('TOMFMC_PIN');
+        // Clear the channel copy immediately. Never echo, log, or pass the PIN
+        // in AGI arguments; only the in-memory service call receives it.
+        $set('TOMFMC_PIN', '');
         $caller = $get('TOMFMC_CALLER');
-        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
+        if (!preg_match('/^\d{1,12}$/D', $accountValue)
+            || !\TomFMC\Billing\TopUpVoucherService::isValidPin($pin)) {
+            throw new \DomainException('Voucher could not be redeemed.');
+        }
+        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem((int)$accountValue, $pin, $caller);
+        unset($pin);
         $set('TOMFMC_TOPUP_OK', '1');
         $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
         exit(0);
@@ -81,7 +89,7 @@ try {
 
     throw new RuntimeException('Unknown AGI operation');
 } catch (Throwable $e) {
-    error_log('TomFMC AGI ' . $command . ' failed: ' . $e->getMessage());
+    error_log($command === 'redeem' ? 'TomFMC AGI redeem failed' : 'TomFMC AGI ' . $command . ' failed: ' . $e->getMessage());
     if ($command === 'authorize') {
         $set('TOMFMC_AUTHORIZED', '0');
         $set('TOMFMC_DENIAL_REASON', 'Billing authorisation unavailable');
