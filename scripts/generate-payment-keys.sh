@@ -35,6 +35,7 @@ cleanup() {
 trap cleanup EXIT
 
 VOUCHER_KEY="$(openssl rand -base64 32)"
+IVR_HASH_KEY="$(openssl rand -hex 32)"
 
 cat > "$TEMP_FILE" <<EOF
 # Tom FreePBX Mobile Credit payment configuration
@@ -42,6 +43,9 @@ cat > "$TEMP_FILE" <<EOF
 
 # Shared voucher PIN encryption key (generated locally; keep stable forever)
 TOMFMC_VOUCHER_ENCRYPTION_KEY=$VOUCHER_KEY
+
+# HMAC key for privacy-preserving telephone IVR caller throttling
+TOMFMC_IVR_HASH_KEY=$IVR_HASH_KEY
 
 # SumUp - obtain private API key and merchant code from SumUp Dashboard
 TOMFMC_SUMUP_API_KEY=
@@ -68,4 +72,5 @@ TEMP_FILE=""
 printf 'Created private payment configuration: %s\n' "$OUTPUT"
 printf '%s\n' "Generated file permissions are set to 600."
 printf '%s\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache to load them."
-printf '%s\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers."
+printf '%s\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers.
+The IVR HMAC key is required for telephone voucher redemption; keep it private and stable."
