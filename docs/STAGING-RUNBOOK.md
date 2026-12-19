@@ -63,6 +63,16 @@ Set TOMFMC_MODULE_PATH if the module is installed elsewhere. Exit codes: 0 means
 | Unknown account | Enter a non-existent or non-PAYG account number | Generic failure; no account details disclosed |
 | PIN log exposure | Inspect Asterisk full/verbose logs and AGI invocation traces during a test | PIN is not present in AGI arguments or logs; no card data is collected |
 
+## Top-up IVR security and verification
+
+Follow [IVR security and acceptance testing](IVR-SECURITY-AND-TESTING.md) for the full setup and PIN-secrecy procedure. The current controls require TOMFMC_IVR_HASH_KEY, enforce 5 attempts per account and 10 per caller in 15 minutes, clear the PIN channel variable after AGI retrieval, and stop local MixMonitor/Monitor recordings before PIN entry. Keep Asterisk AGI debug disabled.
+
+After a successful test redemption, run the read-only verifier on the isolated staging PBX:
+
+    sudo -u asterisk env TOMFMC_IVR_ACCEPTANCE=1 php tests/integration/ivr-redemption-audit.php --account-id=ACCOUNT_ID --voucher-id=VOUCHER_ID
+
+The verifier must report exactly one matching ledger row and a balance matching that row. Use a dedicated account with no other balance activity. Inspect Asterisk logs and recording files manually; CI cannot validate the PBX's effective recording/logging configuration.
+
 ## Contract overage tests
 
 | Scenario | Controlled staging procedure | Expected result |
