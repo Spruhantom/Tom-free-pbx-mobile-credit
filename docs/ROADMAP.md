@@ -89,3 +89,15 @@
 - [ ] Test Apple Pay and Google Pay sandbox payments on supported physical devices/browsers
 - [ ] Validate webhook recovery when the customer closes the browser after wallet authorisation
 - [ ] Complete live merchant approval and production wallet acceptance tests
+
+
+## Integration acceptance milestone
+
+- [x] Add local AGI protocol smoke tests for emergency bypass and fail-closed operation.
+- [x] Run AGI protocol smoke tests in GitHub Actions.
+- [x] Add an opt-in FreePBX staging CLI for creating and verifying SumUp and PayPal sandbox checkouts.
+- [x] Document call-billing, payment webhook, idempotency, concurrency and recovery acceptance matrices.
+- [ ] Execute the full FreePBX 17/Asterisk/MariaDB staging call matrix and retain redacted evidence.
+- [ ] Execute SumUp and PayPal sandbox success, cancellation, replay, delayed webhook, mismatch and database-failure scenarios.
+- [ ] Complete live merchant onboarding only after sandbox acceptance and operational reconciliation procedures.
+- [ ] Complete Apple Pay and Google Pay physical-device wallet tests separately.
