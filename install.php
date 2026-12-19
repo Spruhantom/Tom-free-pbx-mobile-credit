@@ -200,6 +200,7 @@ $statements = [
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, prefix VARCHAR(16) NOT NULL,
         destination_class VARCHAR(40) NOT NULL, rate_pence_per_minute BIGINT UNSIGNED NOT NULL,
         connection_fee_pence BIGINT UNSIGNED NOT NULL DEFAULT 0, billing_increment_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 60,
+        effective_from DATE NOT NULL DEFAULT '1970-01-01', effective_until DATE NULL,
         status VARCHAR(20) NOT NULL DEFAULT 'active', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
         PRIMARY KEY (id), UNIQUE KEY uq_tomfmc_rate_prefix (prefix), KEY idx_tomfmc_rate_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -348,11 +349,23 @@ foreach ($topupAttemptColumns as $column) {
         break;
     }
 }
+$rateColumns = $db->query("SHOW COLUMNS FROM tomfmc_rates")->fetchAll(\PDO::FETCH_COLUMN, 0);
+if (!in_array('effective_from', $rateColumns, true)) $db->exec("ALTER TABLE tomfmc_rates ADD COLUMN effective_from DATE NOT NULL DEFAULT '1970-01-01' AFTER billing_increment_seconds");
+if (!in_array('effective_until', $rateColumns, true)) $db->exec("ALTER TABLE tomfmc_rates ADD COLUMN effective_until DATE NULL AFTER effective_from");
+$rateIndexes = $db->query("SHOW INDEX FROM tomfmc_rates")->fetchAll(\PDO::FETCH_ASSOC);
+$hasLegacyRateIndex = false; $hasVersionedRateIndex = false;
+foreach ($rateIndexes as $index) {
+    if ($index['Key_name'] === 'uq_tomfmc_rate_prefix') $hasLegacyRateIndex = true;
+    if ($index['Key_name'] === 'uq_tomfmc_rate_version') $hasVersionedRateIndex = true;
+}
+if ($hasLegacyRateIndex) $db->exec("ALTER TABLE tomfmc_rates DROP INDEX uq_tomfmc_rate_prefix");
+if (!$hasVersionedRateIndex) $db->exec("ALTER TABLE tomfmc_rates ADD UNIQUE KEY uq_tomfmc_rate_version (prefix,effective_from)");
+
 $invoiceColumns = $db->query("SHOW COLUMNS FROM tomfmc_invoices")->fetchAll(\PDO::FETCH_COLUMN, 0);
 if (!in_array('invoice_type', $invoiceColumns, true)) {
     $db->exec("ALTER TABLE tomfmc_invoices ADD COLUMN invoice_type VARCHAR(20) NOT NULL DEFAULT 'subscription' AFTER subscription_id");
 }
-$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (8, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
+$db->exec("INSERT INTO tomfmc_schema_version (version, installed_at) VALUES (9, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE installed_at = VALUES(installed_at)");
 
 if (function_exists('out')) {
     out(_('Tom FreePBX Mobile Credit database tables installed.'));
