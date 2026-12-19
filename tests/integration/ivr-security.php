@@ -21,7 +21,7 @@ $assert = static function (bool $condition, string $message) use (&$checks): voi
 
 $assert(is_string($agi) && is_string($dialplan) && is_string($service), 'IVR source files must be readable.');
 $assert(str_contains($agi, "echo 'GET VARIABLE ' . $name . \"\\n\";"), 'AGI GET VARIABLE must send a real protocol newline.');
-$assert(str_contains($agi, "$set('TOMFMC_PIN', '');"), 'AGI must clear the PIN channel variable immediately after reading it.');
+$assert(str_contains($agi, '$set(\'TOMFMC_PIN\', \'\');'), 'AGI must clear the PIN channel variable immediately after reading it.');
 $assert(str_contains($agi, "error_log(\$command === 'redeem' ? 'TomFMC AGI redeem failed'"), 'AGI redemption errors must not log exception details.');
 $assert(!preg_match('/AGI\\(tomfmc-agi-v2\\.php,redeem,[^)]*TOMFMC_PIN/i', $dialplan), 'PIN must never be passed as an AGI argument.');
 $assert(str_contains($dialplan, 'StopMixMonitor()') && str_contains($dialplan, 'StopMonitor()'), 'Local Asterisk recording must stop before PIN entry.');
