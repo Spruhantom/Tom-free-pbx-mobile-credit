@@ -19,7 +19,7 @@ final class CallAuthorizationService
     public static function validateEffectiveDates(string $effectiveFrom, ?string $effectiveUntil): void
     {
         $valid = static function (string $value): bool {
-            $date = \\DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
             return $date !== false && $date->format('Y-m-d') === $value;
         };
         if (!$valid($effectiveFrom) || ($effectiveUntil !== null && ($effectiveUntil === '' || !$valid($effectiveUntil) || $effectiveUntil < $effectiveFrom))) {
@@ -44,7 +44,7 @@ final class CallAuthorizationService
                 if ($effectiveFrom <= (string)$latest['effective_from']) throw new DomainException('A tariff version must start after the latest version for this prefix.');
                 if ($latest['effective_until'] !== null && $effectiveFrom <= (string)$latest['effective_until']) throw new DomainException('The new tariff overlaps the previous effective period.');
                 if ($latest['effective_until'] === null) {
-                    $previousEnd=(new \\DateTimeImmutable($effectiveFrom))->modify('-1 day')->format('Y-m-d');
+                    $previousEnd=(new \DateTimeImmutable($effectiveFrom))->modify('-1 day')->format('Y-m-d');
                     $close=$this->pdo->prepare("UPDATE tomfmc_rates SET effective_until=:end,updated_at=UTC_TIMESTAMP() WHERE id=:id AND effective_until IS NULL");
                     $close->execute([':end'=>$previousEnd,':id'=>$latest['id']]);
                     if ($close->rowCount() !== 1) throw new DomainException('The previous tariff could not be closed safely.');
