@@ -201,8 +201,15 @@ final class TopUpVoucherService
                 throw $e;
             }
         } finally {
-            $release = $this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
-            $release->execute([':lock_name' => $lockName]);
+            // The AGI process exits immediately after this call; if release
+            // fails, connection close releases the advisory lock. Never turn
+            // a committed voucher credit into a reported redemption failure.
+            try {
+                $release = $this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+                $release->execute([':lock_name' => $lockName]);
+            } catch (Throwable) {
+                // Deliberately do not log caller identifiers or request data.
+            }
         }
     }
 }
