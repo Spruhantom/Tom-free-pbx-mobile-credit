@@ -173,4 +173,20 @@ $pin = TopUpVoucherService::generatePin();
 $assert((bool)preg_match('/^\\d{12}$/', $pin), 'Top-up PIN must contain exactly 12 digits');
 $assert(TopUpVoucherService::generatePin() !== TopUpVoucherService::generatePin(), 'Top-up PIN generator should produce independent values');
 
+$assert(TopUpVoucherService::isValidPin('012345678901'), 'A 12-digit PIN including a leading zero must be accepted');
+$assert(!TopUpVoucherService::isValidPin('12345678901'), 'An 11-digit PIN must be rejected');
+$assert(!TopUpVoucherService::isValidPin('1234567890123'), 'A 13-digit PIN must be rejected');
+$assert(!TopUpVoucherService::isValidPin('12345678901A'), 'A non-numeric PIN must be rejected');
+
+$callerSecret = str_repeat('k', 32);
+$callerHash = TopUpVoucherService::callerHash('+44 (0)20 1234 5678', $callerSecret);
+$assert(strlen($callerHash) === 64 && ctype_xdigit($callerHash), 'Caller rate-limit identity must be a SHA-256 HMAC');
+$assert($callerHash === TopUpVoucherService::callerHash('+4402012345678', $callerSecret), 'Caller number normalisation must be stable');
+$assert($callerHash !== TopUpVoucherService::callerHash('+4402012345678', str_repeat('z', 32)), 'Caller hashes must be keyed');
+$assert(!str_contains($callerHash, '4402012345678'), 'Caller number must not be stored in clear text');
+$shortCallerSecretRejected = false;
+try { TopUpVoucherService::callerHash('02012345678', 'short'); }
+catch (RuntimeException) { $shortCallerSecretRejected = true; }
+$assert($shortCallerSecretRejected, 'Caller hashing must reject weak secrets');
+
 echo "OK: {$assertions} assertions passed\n";
