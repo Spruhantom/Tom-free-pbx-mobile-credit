@@ -48,7 +48,7 @@
 - [x] Overage settlement, unused reservation release and separate completed-period draft invoices
 - [ ] FreePBX/Asterisk IVR integration and PIN secrecy/logging validation on staging
 - [ ] Verify contract overage calculations, cap concurrency and completed-period invoicing on staging
-- [ ] Tariff effective dates
+- [x] Effective-dated tariff versions with preserved history and scheduled activation
 
 **Live call charging remains opt-in and must not be enabled until staging and emergency-call checks are complete.**
 
