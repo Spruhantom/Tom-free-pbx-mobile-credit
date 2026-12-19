@@ -6,6 +6,7 @@ require_once __DIR__ . '/../lib/Billing/PlanValidator.php';
 require_once __DIR__ . '/../lib/Billing/ManualPaymentPolicy.php';
 require_once __DIR__ . '/../lib/Billing/SimplePdf.php';
 require_once __DIR__ . '/../lib/Billing/CallRating.php';
+require_once __DIR__ . '/../lib/Billing/CallAuthorizationService.php';
 require_once __DIR__ . '/../lib/Billing/TopUpVoucherService.php';
 require_once __DIR__ . '/../lib/Billing/SumUpCheckoutService.php';
 require_once __DIR__ . '/../lib/Billing/PayPalCheckoutService.php';
@@ -15,6 +16,7 @@ use TomFMC\Billing\PlanValidator;
 use TomFMC\Billing\ManualPaymentPolicy;
 use TomFMC\Billing\SimplePdf;
 use TomFMC\Billing\CallRating;
+use TomFMC\Billing\CallAuthorizationService;
 use TomFMC\Billing\TopUpVoucherService;
 use TomFMC\Billing\SumUpCheckoutService;
 use TomFMC\Billing\PayPalCheckoutService;
@@ -38,6 +40,14 @@ $bundle = PlanValidator::validate([
     'included_destinations' => ['uk_landline', 'uk_mobile'],
 ]);
 $assert($bundle['included_minutes'] === 500, 'Minute allowance validation failed');
+CallAuthorizationService::validateEffectiveDates('2027-01-01', null);
+CallAuthorizationService::validateEffectiveDates('2027-01-01', '2027-01-31');
+$badTariffDate = false;
+try { CallAuthorizationService::validateEffectiveDates('2027-02-30', null); } catch (DomainException $e) { $badTariffDate = true; }
+$assert($badTariffDate, 'Impossible tariff date must be rejected');
+$reversedTariffPeriod = false;
+try { CallAuthorizationService::validateEffectiveDates('2027-02-01', '2027-01-31'); } catch (DomainException $e) { $reversedTariffPeriod = true; }
+$assert($reversedTariffPeriod, 'Tariff end date before start date must be rejected');
 
 $overagePlan = PlanValidator::validate([
     'plan_type' => 'minute_bundle',

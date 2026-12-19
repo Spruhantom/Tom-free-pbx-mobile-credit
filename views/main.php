@@ -287,7 +287,7 @@ foreach ($data['customers'] as $customer) {
             <div class="row">
                 <div class="col-md-5">
                     <h3>Destination tariff</h3>
-                    <p class="help-block">Rates use longest matching dial prefix. Changes affect new calls only; active reservations keep their saved rate.</p>
+                    <p class="help-block">Rates use longest matching dial prefix. Schedule each version by date; previous rates are retained for history and active calls keep their saved rate.</p>
                     <form method="post">
                         <input type="hidden" name="_tomfmc_csrf" value="<?php echo $e($csrf); ?>"><input type="hidden" name="tomfmc_action" value="save_rate">
                         <div class="form-group"><label>Dial prefix</label><input class="form-control" name="prefix" maxlength="16" placeholder="44" required></div>
@@ -295,14 +295,16 @@ foreach ($data['customers'] as $customer) {
                         <div class="form-group"><label>Rate (£ per minute)</label><input class="form-control" name="rate_per_minute" placeholder="0.08" required></div>
                         <div class="form-group"><label>Connection fee (£)</label><input class="form-control" name="connection_fee" value="0.00" required></div>
                         <div class="form-group"><label>Billing increment (seconds)</label><input class="form-control" type="number" min="1" max="3600" name="billing_increment_seconds" value="60" required></div>
-                        <button class="btn btn-primary" type="submit">Save tariff</button>
+                        <div class="form-group"><label>Effective from</label><input class="form-control" type="date" name="effective_from" value="<?php echo $e(gmdate('Y-m-d')); ?>" required></div>
+                        <div class="form-group"><label>Effective until (optional)</label><input class="form-control" type="date" name="effective_until"></div>
+                        <button class="btn btn-primary" type="submit">Schedule tariff version</button>
                     </form>
                 </div>
                 <div class="col-md-7">
                     <h3>Configured tariffs</h3>
-                    <table class="table table-striped"><thead><tr><th>Prefix</th><th>Class</th><th>Rate/min</th><th>Connection</th><th>Increment</th><th>Status</th></tr></thead><tbody>
-                    <?php foreach (($data['rates'] ?? []) as $rate): ?><tr><td><?php echo $e($rate['prefix']); ?></td><td><?php echo $e($rate['destination_class']); ?></td><td><?php echo $money($rate['rate_pence_per_minute']); ?></td><td><?php echo $money($rate['connection_fee_pence']); ?></td><td><?php echo (int)$rate['billing_increment_seconds']; ?> sec</td><td><?php echo $e($rate['status']); ?></td></tr><?php endforeach; ?>
-                    <?php if (empty($data['rates'])): ?><tr><td colspan="6">No tariffs configured.</td></tr><?php endif; ?>
+                    <table class="table table-striped"><thead><tr><th>Prefix</th><th>Class</th><th>Rate/min</th><th>Connection</th><th>Increment</th><th>Effective period</th><th>Status</th></tr></thead><tbody>
+                    <?php foreach (($data['rates'] ?? []) as $rate): ?><tr><td><?php echo $e($rate['prefix']); ?></td><td><?php echo $e($rate['destination_class']); ?></td><td><?php echo $money($rate['rate_pence_per_minute']); ?></td><td><?php echo $money($rate['connection_fee_pence']); ?></td><td><?php echo (int)$rate['billing_increment_seconds']; ?> sec</td><td><?php echo $e($rate['effective_from']); ?> to <?php echo $e($rate['effective_until'] ?: 'open'); ?></td><td><?php echo $e($rate['status']); ?></td></tr><?php endforeach; ?>
+                    <?php if (empty($data['rates'])): ?><tr><td colspan="7">No tariffs configured.</td></tr><?php endif; ?>
                     </tbody></table>
                 </div>
             </div>

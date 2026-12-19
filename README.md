@@ -50,7 +50,7 @@ Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensio
 - SumUp webhooks are treated only as notifications. The server retrieves each checkout from the SumUp API and verifies PAID status, merchant code, checkout reference, GBP currency and exact amount before issuing one voucher in a database transaction. Repeated notifications cannot issue duplicate vouchers.
 - The 12-digit voucher PIN is stored as a password hash for IVR redemption and separately encrypted at rest for authenticated customer retrieval. It is never sent in the webhook response or exposed in a payment redirect URL.
 - SumUp Hosted Checkout sessions are time-limited. Customers can retry an expired or failed order by starting a new checkout. Manual top-up requests remain available.
-- Requires PHP cURL and Sodium extensions, outbound HTTPS access to `api.sumup.com`, HTTPS on the customer portal, and the new schema migration (version 7).
+- Requires PHP cURL and Sodium extensions, outbound HTTPS access to `api.sumup.com`, HTTPS on the customer portal, and the schema migrations (versions 7–9).
 - Do not enable live payments until sandbox tests cover successful, declined, expired, mismatched-amount, wrong-currency, duplicate-webhook, delayed-webhook and database-failure cases.
 
 ### Apple Pay and Google Pay wallet checkout
@@ -97,7 +97,7 @@ Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensio
 - Configure destination-prefix tariffs in the Call tariffs administration tab. Longest-prefix matching is used.
 - Each call reservation snapshots the rate, connection fee and billing increment, so later tariff edits do not change an active call's charge.
 - PAYG authorisation reserves the maximum charge before allowing a call, then refunds unused reservation and records the final charge at settlement.
-- Contract minute bundles reserve from one shared included-minute pool for the subscription period. Unlimited packages are restricted to configured destination classes. Calls are denied if a minute bundle cannot reserve the requested maximum duration; overage charging is not implemented.
+- Contract minute bundles reserve from one shared included-minute pool for the subscription period. Unlimited packages are restricted to configured destination classes. Calls are denied if a minute bundle cannot reserve the requested maximum duration and configured overage limits would be exceeded.
 - The local AGI adapter is agi/tomfmc-agi-v2.php. Copy it into Asterisk's AGI directory, set ownership and permissions for the Asterisk user, and set TOMFMC_MODULE_PATH if the module is not at /var/www/html/admin/modules/tomfreepbxmobilecredit.
 - contrib/extensions_custom-tomfmc-example-v2.conf is an integration example only. Replace trunk names and adapt it to a custom outbound route after reviewing your FreePBX dialplan. Keep 999/112 on a dedicated emergency route. Do not edit generated FreePBX dialplan files.
 - The adapter fails closed for paid calls when billing is unavailable. The example applies an absolute call timeout and settles on hangup. Do not enable the route until it has been tested on a staging PBX.
@@ -120,5 +120,5 @@ Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensio
 
 - Payment collection and subscription renewal preparation remain manual. Voucher PINs are issued only after verified payment.
 - Emergency calls must remain on a separately configured emergency route and must not depend on billing database availability.
-- The stale-reservation command is reporting-only; automated reservation recovery and tariff effective dates remain future work.
+- The stale-reservation command is reporting-only; automated reservation recovery remains future work. Tariff versions are retained with effective dates and scheduled activation.
 - Live call charging is opt-in and is not production-ready until staging, concurrency, failover and emergency-call tests are complete.
