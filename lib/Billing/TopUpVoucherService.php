@@ -100,9 +100,9 @@ final class TopUpVoucherService
      */
     public function redeem(int $accountId, string $pin, string $callerId): int
     {
-        if ($accountId < 1 || !self::isValidPin($pin)) {
-            throw new DomainException('Voucher could not be redeemed.');
-        }
+        // Malformed PINs and unknown account numbers are still counted as
+        // attempts. Do not let invalid input bypass caller throttling.
+        $accountId = max(0, $accountId);
 
         $hashKey = getenv('TOMFMC_IVR_HASH_KEY');
         if (!is_string($hashKey) || strlen($hashKey) < 32) {
@@ -122,9 +122,6 @@ final class TopUpVoucherService
                 $accountQ = $this->pdo->prepare("SELECT id,balance_pence,status,account_type FROM tomfmc_accounts WHERE id=:id FOR UPDATE");
                 $accountQ->execute([':id' => $accountId]);
                 $account = $accountQ->fetch(PDO::FETCH_ASSOC);
-                if (!$account || $account['status'] !== 'active' || $account['account_type'] !== 'payg') {
-                    throw new DomainException('Voucher could not be redeemed.');
-                }
 
                 $attempts = $this->pdo->prepare("SELECT COUNT(*) FROM tomfmc_topup_attempts
                     WHERE account_id=:account AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL " . self::ATTEMPT_WINDOW_MINUTES . " MINUTE)");
@@ -144,6 +141,13 @@ final class TopUpVoucherService
                     VALUES (:account, :caller, 0, UTC_TIMESTAMP())");
                 $attempt->execute([':account' => $accountId, ':caller' => $callerHash]);
                 $attemptId = (int)$this->pdo->lastInsertId();
+
+                if (!$account || $account['status'] !== 'active' || $account['account_type'] !== 'payg'
+                    || !self::isValidPin($pin)) {
+                    // Keep the failed attempt even though the account or PIN is invalid.
+                    $this->pdo->commit();
+                    throw new DomainException('Voucher could not be redeemed.');
+                }
 
                 $voucherQ = $this->pdo->prepare("SELECT id,amount_pence,pin_hash FROM tomfmc_topup_vouchers
                     WHERE account_id=:account AND status='issued'
