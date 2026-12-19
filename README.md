@@ -122,3 +122,10 @@ Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensio
 - Emergency calls must remain on a separately configured emergency route and must not depend on billing database availability.
 - The stale-reservation command is reporting-only; automated reservation recovery remains future work. Tariff versions are retained with effective dates and scheduled activation.
 - Live call charging is opt-in and is not production-ready until staging, concurrency, failover and emergency-call tests are complete.
+
+
+## Integration and payment acceptance testing
+
+- Run the local AGI protocol checks with `php tests/integration/agi-protocol.php`; these verify the emergency bypass protocol and fail-closed handling without requiring a PBX.
+- Use `docs/ACCEPTANCE-TESTING.md` for the FreePBX 17/Asterisk staging matrix and the opt-in SumUp/PayPal sandbox checkout runner. Sandbox runner commands require an isolated staging PBX and `TOMFMC_ACCEPTANCE_SANDBOX=1`.
+- Automated checks do not replace real Asterisk/CDR testing, provider sandbox transactions, webhook delivery checks or wallet-device acceptance. Keep live charging and live payment credentials disabled until the documented exit criteria pass.
