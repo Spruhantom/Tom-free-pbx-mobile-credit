@@ -26,3 +26,5 @@ jobs:
         run: php tests/run.php
       - name: Local AGI protocol checks
         run: php tests/integration/agi-protocol.php
+      - name: Payment sandbox runner help
+        run: php tests/integration/payment-sandbox.php --help
