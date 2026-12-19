@@ -67,11 +67,8 @@ try {
         // in AGI arguments; only the in-memory service call receives it.
         $set('TOMFMC_PIN', '');
         $caller = $get('TOMFMC_CALLER');
-        if (!preg_match('/^\d{1,12}$/D', $accountValue)
-            || !\TomFMC\Billing\TopUpVoucherService::isValidPin($pin)) {
-            throw new \DomainException('Voucher could not be redeemed.');
-        }
-        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem((int)$accountValue, $pin, $caller);
+        $accountId = preg_match('/^\d{1,12}$/D', $accountValue) ? (int)$accountValue : 0;
+        $amount = (new \TomFMC\Billing\TopUpVoucherService($freepbx->Database))->redeem($accountId, $pin, $caller);
         unset($pin);
         $set('TOMFMC_TOPUP_OK', '1');
         $set('TOMFMC_TOPUP_AMOUNT_PENCE', (string)$amount);
