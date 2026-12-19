@@ -71,6 +71,6 @@ TEMP_FILE=""
 
 printf 'Created private payment configuration: %s\n' "$OUTPUT"
 printf '%s\n' "Generated file permissions are set to 600."
-printf '%s\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache to load them."
+printf '%s\n' "Fill in provider values from their dashboards, then configure PHP-FPM/Apache and the Asterisk AGI process to load the values they require."
 printf '%s\n' "IMPORTANT: Back up the voucher encryption key securely. Never regenerate it after issuing vouchers.
 The IVR HMAC key is required for telephone voucher redemption; keep it private and stable."
