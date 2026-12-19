@@ -12,6 +12,15 @@ if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "CLI only.\n");
     exit(64);
 }
+$options = getopt('', ['provider:', 'user-id:', 'amount-pence:', 'verify:', 'help']);
+if (isset($options['help']) || $argc < 2) {
+    echo "Usage:\n";
+    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=sumup --user-id=PORTAL_USER_ID --amount-pence=100\n";
+    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=paypal --user-id=PORTAL_USER_ID --amount-pence=100\n";
+    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=sumup --user-id=PORTAL_USER_ID --verify=ORDER_ID\n";
+    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=paypal --user-id=PORTAL_USER_ID --verify=ORDER_ID\n";
+    exit(0);
+}
 if (getenv('TOMFMC_ACCEPTANCE_SANDBOX') !== '1') {
     fwrite(STDERR, "Refusing to run: set TOMFMC_ACCEPTANCE_SANDBOX=1 only on a staging PBX with sandbox credentials.\n");
     exit(64);
@@ -24,16 +33,6 @@ if (!is_file('/etc/freepbx.conf')) {
 require_once '/etc/freepbx.conf';
 $moduleRoot = getenv('TOMFMC_MODULE_PATH') ?: '/var/www/html/admin/modules/tomfreepbxmobilecredit';
 require_once $moduleRoot . '/lib/bootstrap.php';
-
-$options = getopt('', ['provider:', 'user-id:', 'amount-pence:', 'verify:', 'help']);
-if (isset($options['help']) || $argc < 2) {
-    echo "Usage:\n";
-    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=sumup --user-id=PORTAL_USER_ID --amount-pence=100\n";
-    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=paypal --user-id=PORTAL_USER_ID --amount-pence=100\n";
-    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=sumup --user-id=PORTAL_USER_ID --verify=ORDER_ID\n";
-    echo "  TOMFMC_ACCEPTANCE_SANDBOX=1 php tests/integration/payment-sandbox.php --provider=paypal --user-id=PORTAL_USER_ID --verify=ORDER_ID\n";
-    exit(0);
-}
 
 $provider = strtolower((string)($options['provider'] ?? ''));
 $userId = filter_var($options['user-id'] ?? null, FILTER_VALIDATE_INT);
