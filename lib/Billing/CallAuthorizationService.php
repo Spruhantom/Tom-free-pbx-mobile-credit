@@ -16,18 +16,51 @@ final class CallAuthorizationService
 {
     public function __construct(private readonly PDO $pdo) {}
 
-    public function saveRate(string $prefix,string $destinationClass,int $ratePencePerMinute,int $connectionFeePence,int $incrementSeconds,string $actor): void
+    public static function validateEffectiveDates(string $effectiveFrom, ?string $effectiveUntil): void
     {
+        $valid = static function (string $value): bool {
+            $date = \\DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            return $date !== false && $date->format('Y-m-d') === $value;
+        };
+        if (!$valid($effectiveFrom) || ($effectiveUntil !== null && ($effectiveUntil === '' || !$valid($effectiveUntil) || $effectiveUntil < $effectiveFrom))) {
+            throw new DomainException('Tariff dates must be valid YYYY-MM-DD dates, and the end date cannot be before the start date.');
+        }
+    }
+
+    public function saveRate(string $prefix,string $destinationClass,int $ratePencePerMinute,int $connectionFeePence,int $incrementSeconds,string $effectiveFrom,?string $effectiveUntil,string $actor): void
+    {
+        self::validateEffectiveDates($effectiveFrom, $effectiveUntil);
         if (!preg_match('/^[0-9+]{1,16}$/',$prefix) || !preg_match('/^[a-z0-9_]{2,40}$/',$destinationClass)
             || $ratePencePerMinute<0 || $connectionFeePence<0 || $incrementSeconds<1 || $incrementSeconds>3600 || trim($actor)==='') {
             throw new DomainException('Invalid destination rate configuration.');
         }
-        $q=$this->pdo->prepare("INSERT INTO tomfmc_rates (prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds,status,created_at,updated_at)
-            VALUES (:prefix,:class,:rate,:fee,:increment,'active',UTC_TIMESTAMP(),UTC_TIMESTAMP())
-            ON DUPLICATE KEY UPDATE destination_class=VALUES(destination_class),rate_pence_per_minute=VALUES(rate_pence_per_minute),
-            connection_fee_pence=VALUES(connection_fee_pence),billing_increment_seconds=VALUES(billing_increment_seconds),status='active',updated_at=UTC_TIMESTAMP()");
-        $q->execute([':prefix'=>$prefix,':class'=>$destinationClass,':rate'=>$ratePencePerMinute,':fee'=>$connectionFeePence,':increment'=>$incrementSeconds]);
-        $this->audit($actor,'rate_saved',$prefix,$destinationClass.'; '.$ratePencePerMinute.' pence/min');
+        $this->pdo->beginTransaction();
+        try {
+            $history=$this->pdo->prepare("SELECT id,effective_from,effective_until FROM tomfmc_rates WHERE prefix=:prefix ORDER BY effective_from DESC FOR UPDATE");
+            $history->execute([':prefix'=>$prefix]);
+            $versions=$history->fetchAll(PDO::FETCH_ASSOC);
+            if ($versions) {
+                $latest=$versions[0];
+                if ($effectiveFrom <= (string)$latest['effective_from']) throw new DomainException('A tariff version must start after the latest version for this prefix.');
+                if ($latest['effective_until'] !== null && $effectiveFrom <= (string)$latest['effective_until']) throw new DomainException('The new tariff overlaps the previous effective period.');
+                if ($latest['effective_until'] === null) {
+                    $previousEnd=(new \\DateTimeImmutable($effectiveFrom))->modify('-1 day')->format('Y-m-d');
+                    $close=$this->pdo->prepare("UPDATE tomfmc_rates SET effective_until=:end,updated_at=UTC_TIMESTAMP() WHERE id=:id AND effective_until IS NULL");
+                    $close->execute([':end'=>$previousEnd,':id'=>$latest['id']]);
+                    if ($close->rowCount() !== 1) throw new DomainException('The previous tariff could not be closed safely.');
+                }
+            }
+            $q=$this->pdo->prepare("INSERT INTO tomfmc_rates
+                (prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds,effective_from,effective_until,status,created_at,updated_at)
+                VALUES (:prefix,:class,:rate,:fee,:increment,:from_date,:until_date,'active',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+            $q->execute([':prefix'=>$prefix,':class'=>$destinationClass,':rate'=>$ratePencePerMinute,':fee'=>$connectionFeePence,
+                ':increment'=>$incrementSeconds,':from_date'=>$effectiveFrom,':until_date'=>$effectiveUntil]);
+            $this->audit($actor,'rate_version_created',$prefix,$destinationClass.'; '.$ratePencePerMinute.' pence/min; '.$effectiveFrom.' to '.($effectiveUntil ?? 'open'));
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
+        }
     }
 
 
@@ -67,7 +100,9 @@ final class CallAuthorizationService
             if (!$account || $account['status']!=='active') throw new DomainException('Extension is not assigned to an active billing account.');
 
             $rq=$this->pdo->prepare("SELECT id,prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds
-                FROM tomfmc_rates WHERE status='active' AND :destination LIKE CONCAT(prefix,'%')
+                FROM tomfmc_rates WHERE status='active' AND effective_from<=CURDATE()
+                  AND (effective_until IS NULL OR effective_until>=CURDATE())
+                  AND :destination LIKE CONCAT(prefix,'%')
                 ORDER BY CHAR_LENGTH(prefix) DESC LIMIT 1");
             $rq->execute([':destination'=>$destination]);
             $rate=$rq->fetch(PDO::FETCH_ASSOC);
