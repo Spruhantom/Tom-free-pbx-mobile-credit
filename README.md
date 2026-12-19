@@ -78,7 +78,7 @@ Run it from an interactive SSH terminal. It checks PHP 8.2 and required extensio
 - The admin page can issue a 12-digit, single-use voucher PIN for an active PAYG account after an administrator independently confirms the customer's payment.
 - The PIN is shown once, stored only as a password hash, and can be redeemed by calling the configured top-up feature code (example: *555), entering the account number and PIN with DTMF.
 - The IVR credits the account and posts an idempotent ledger entry in one transaction. A voucher cannot be redeemed twice and vouchers expire after 90 days by default.
-- Attempts are limited to 5 per account per 15 minutes. Configure the optional environment secret TOMFMC_IVR_HASH_KEY (at least 32 characters) to enable privacy-preserving per-caller throttling as well.
+- Attempts are limited to 5 per account and 10 per caller in a rolling 15-minute window. Set the required TOMFMC_IVR_HASH_KEY (at least 32 characters) in the Asterisk AGI process environment; the key generator includes it in the protected environment-file template. Caller IDs are stored only as keyed HMAC hashes. Redemption fails closed if the secret is missing.
 - Copy contrib/extensions_custom-tomfmc-topup-ivr.conf into a reviewed custom dialplan include, install the AGI adapter, record the two custom audio prompts, and route an internal feature code or a controlled inbound DID to the context. Never expose it to untrusted SIP peers.
 - The example obtains the PIN from AGI channel variables rather than AGI command arguments, to avoid placing it in command-line/dialplan application arguments. Review Asterisk logging before enabling the IVR.
 - Issue PINs only after payment is verified. This is a voucher redemption feature, not an IVR card-payment gateway.
