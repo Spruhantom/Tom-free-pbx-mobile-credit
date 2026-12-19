@@ -24,3 +24,5 @@ jobs:
         run: bash -n scripts/install-freepbx17.sh scripts/generate-payment-keys.sh
       - name: Billing unit checks
         run: php tests/run.php
+      - name: Local AGI protocol checks
+        run: php tests/integration/agi-protocol.php
