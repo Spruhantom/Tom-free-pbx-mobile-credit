@@ -67,7 +67,7 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
               ORDER BY c.display_name"
         )->fetchAll(PDO::FETCH_ASSOC);
 
-        $rates = $this->db->query("SELECT prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds,status FROM tomfmc_rates ORDER BY prefix")->fetchAll(PDO::FETCH_ASSOC);
+        $rates = $this->db->query("SELECT prefix,destination_class,rate_pence_per_minute,connection_fee_pence,billing_increment_seconds,effective_from,effective_until,status FROM tomfmc_rates ORDER BY prefix,effective_from DESC")->fetchAll(PDO::FETCH_ASSOC);
         $plans = $this->db->query("SELECT * FROM tomfmc_plans WHERE status IN ('active','draft') ORDER BY plan_code, version DESC")->fetchAll(PDO::FETCH_ASSOC);
         $subscriptions = $this->db->query(
             "SELECT s.*, c.display_name, p.plan_name, p.plan_type, p.price_pence
@@ -204,9 +204,12 @@ class Tomfreepbxmobilecredit extends FreePBX_Helpers implements BMO
                         (string)($_POST['prefix'] ?? ''), (string)($_POST['destination_class'] ?? ''),
                         Money::poundsToPence((string)($_POST['rate_per_minute'] ?? '0')),
                         Money::poundsToPence((string)($_POST['connection_fee'] ?? '0')),
-                        (int)($_POST['billing_increment_seconds'] ?? 60), $actor
+                        (int)($_POST['billing_increment_seconds'] ?? 60),
+                        (string)($_POST['effective_from'] ?? gmdate('Y-m-d')),
+                        (isset($_POST['effective_until']) && $_POST['effective_until'] !== '' ? (string)$_POST['effective_until'] : null),
+                        $actor
                     );
-                    $this->flash('success', 'Destination tariff saved. Existing active calls retain their reserved tariff snapshot.');
+                    $this->flash('success', 'New tariff version scheduled. Existing calls retain their reserved tariff snapshot.');
                     break;
 
                 case 'create_plan':
